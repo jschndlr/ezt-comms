@@ -77,11 +77,11 @@
   add(9, 'Defrost interval', 'R/W', S, { min: 0, max: 32767, unit: 'min' });
   add(10, 'Defrost status', 'R', S, { values: { 0: 'Inactive', 1: 'In defrost', 2: 'In prechill' } });
   add(11, 'Time until next defrost', 'R', S, { min: 0, max: 32767, unit: 'min' });
-  add(12, 'Product control', 'R', S, { note: 'The Rev C manual does not list the values for this register.' });
+  add(12, 'Product control', 'R', S, { values: { 0: 'Off', 1: 'Deviation', 2: 'Process', 5: 'Deviation with event enable/disable', 6: 'Process with event enable/disable' } });
   add(13, 'Product control upper set point', 'R/W', S, TEMP);
   add(14, 'Product control lower set point', 'R/W', S, TEMP);
   add(15, 'Condensation control', 'R/W', S, { values: { 0: 'Off', 1: 'On' } });
-  add(16, 'Condensation control monitor mode', 'R/W', S, { note: 'The Rev C manual prints two different value lists for this register: 0, 1, 2, 5, 6 (off, deviation, process, …) and 1, 2, 4, 8 (single, lowest, highest, average). Check your controller before writing it.' });
+  add(16, 'Condensation control monitor mode', 'R/W', S, { values: { 1: 'Single', 2: 'Lowest', 4: 'Highest', 8: 'Average' } });
   add(17, 'Condensation control input selection', 'R/W', S, { bits: { 0: 'Product', 1: 'PV1', 2: 'PV2', 3: 'PV3', 4: 'PV4', 5: 'PV5', 6: 'PV6', 7: 'PV7', 8: 'PV8' } });
   add(18, 'Condensation control ramp rate limit', 'R/W', S, { scale: 10, min: 0, max: 18, note: '0 to 10.0 when the controller is set to °C, 0 to 18.0 when set to °F.' });
   add(19, 'Condensation control dewpoint limit', 'R', S, TEMP);
@@ -92,7 +92,7 @@
 
   var P = 'Program status';
   add(24, 'Program control / status', 'R/W', P, { values: { 0: 'Stop', 1: 'Stop, all off', 2: 'Hold', 4: 'Run / resume', 8: 'Autostart (status only)', 16: 'Wait (status only)', 32: 'Ramp (status only)', 64: 'Soak (status only)', 128: 'Guaranteed soak (status only)' }, writable: [0, 1, 2, 4], note: 'Write 0, 1, 2 or 4. The controller sets the other values.' });
-  add(25, 'Program advance', 'R/W', P, { values: { 0: 'None', 1: 'Previous step', 2: 'Next step' }, writable: [1, 2] });
+  add(25, 'Program advance', 'R/W', P, { values: { 0: 'None', 1: 'Previous step', 2: 'Next step' }, writable: [1, 2], note: 'Works only while the program is in hold. Returns to 0 by itself.' });
   for (i = 0; i < 5; i++) add(26 + i, 'Program name, characters ' + (2 * i + 1) + ' and ' + (2 * i + 2), 'R', P, { ascii: true, note: 'First character in the low byte. Unused positions are spaces.' });
   add(31, 'Program started: year / month', 'R', P, { packed: YM });
   add(32, 'Program started: day / day of week', 'R', P, { packed: DD });
@@ -126,7 +126,7 @@
     var b = 60 + 12 * (n - 1), G = 'Loop ' + n, L = 'Loop ' + n + ' ';
     add(b, L + 'set point', 'R/W', G, TEMP);
     add(b + 1, L + 'process value', 'R', G, TEMP);
-    add(b + 2, L + 'output %', 'R', G, { scale: 100, min: -100, max: 100, unit: '%', note: 'The manual gives the range as -100.00 to 100.00 without a scaling example. This site assumes two implied decimals.' });
+    add(b + 2, L + 'output %', 'R', G, { scale: 100, min: -100, max: 100, unit: '%', note: 'Two implied decimals: 10000 means 100.00%.' });
     add(b + 3, L + 'autotune', 'R/W', G, { values: { 0: 'Off (status only)', 1: 'Start autotune', 2: 'In progress (status only)', 4: 'Cancel autotune' }, writable: [1, 4] });
     add(b + 4, L + 'upper set point limit', 'R/W', G, TEMP);
     add(b + 5, L + 'lower set point limit', 'R/W', G, TEMP);

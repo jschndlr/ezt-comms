@@ -14,14 +14,14 @@
 <h1>Frequently asked questions</h1>
 <h2>Connecting</h2>
 <details><summary>Is the EZT-580S different from the EZT-570S?</summary><p>Not for communication. Both use the same registers, so everything on this site applies to both.</p></details>
-<details><summary>The controller does not answer. What should I check?</summary><p>Start with the address and parity, because the controller ignores messages that do not match. Then check the cable, the port and the Comms screen. The <a href="connect.html">connection page</a> has the full list in order.</p></details>
+<details><summary>The controller does not answer. What should I check?</summary><p>Start with the address and parity, because the controller ignores messages that do not match. Then check the cable and the port. The <a href="connect.html">connection page</a> has the full list in order.</p></details>
 <details><summary>What cable do I need?</summary><p>For RS-232, use a null-modem cable. For RS-485, use shielded twisted pair and a half-duplex converter.</p></details>
 <details><summary>Can I use a USB adapter?</summary><p>Yes. Keep it in the same USB socket, because Windows may give it a new COM number in a different one.</p></details>
 <details><summary>Can I use RS-232 and RS-485 at the same time?</summary><p>No. Only one can be active. The GPIB option uses the RS-485 connection, so it counts as RS-485.</p></details>
-<details><summary>Can I use Modbus over Ethernet?</summary><p>Yes, with Modbus TCP. Look for a Modbus TCP setting on the Comms screen. If your controller does not have one, a serial-to-Ethernet converter adds it. The <a href="modbus-tcp.html">Modbus TCP page</a> covers both.</p></details>
-<details><summary>Can EZ-View connect over Ethernet?</summary><p>EZ-View itself only opens serial ports. CSZ's method uses hardware converters. The <a href="modbus-tcp.html#ezview">bridge</a> on this site does the same job in software when the controller answers Modbus TCP.</p></details>
-<details><summary>What is the unit ID in Modbus TCP?</summary><p>It is the controller address from the Comms screen, normally 1.</p></details>
-<details><summary>Can my software and EZ-View run together?</summary><p>Not on the same serial port. Only one program can have a COM port open, and Modbus RTU allows one master on a line. With Modbus TCP, each program can have its own connection, up to the limit of the controller or converter.</p></details>
+<details><summary>Can I use Modbus over Ethernet?</summary><p>Yes, with Modbus TCP. It is always active on port 502. The <a href="modbus-tcp.html">Modbus TCP page</a> has the settings.</p></details>
+<details><summary>Can EZ-View connect over Ethernet?</summary><p>EZ-View itself only opens serial ports. CSZ's method uses hardware converters. The <a href="modbus-tcp.html#ezview">bridge</a> on this site does the same job in software.</p></details>
+<details><summary>What is the unit ID in Modbus TCP?</summary><p>It is the controller address from the User communications screen, normally 1.</p></details>
+<details><summary>Can my software and EZ-View run together?</summary><p>Not on the same serial port. Only one program can have a COM port open, and Modbus RTU allows one master on a line. With Modbus TCP, each program can have its own connection. CSZ's manual does not say how many the controller accepts at once.</p></details>
 <h2>Reading and writing</h2>
 <details><summary>Why is the temperature 10 times too high?</summary><p>The decimal point is implied. Divide by 10: a reading of 236 is 23.6. Multiply by 10 when you write.</p></details>
 <details><summary>Why do I see values like 65136 below zero?</summary><p>Negative numbers use two's complement. If the value is above 32767, subtract 65536, then divide by 10. For example, 65136 is -40.0.</p></details>

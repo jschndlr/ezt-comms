@@ -120,8 +120,10 @@ test('hold, resume and advance', () => {
   const left = r.read(41)[0]; r.go(5);
   assert.strictEqual(r.read(24)[0], 2);
   assert.strictEqual(r.read(41)[0], left);
+  r.write(25, 2);
+  assert.deepStrictEqual([r.read(38)[0], r.read(24)[0], r.read(25)[0]], [2, 2, 0]);
   r.write(24, 4); r.write(25, 2);
-  assert.strictEqual(r.read(38)[0], 2);
+  assert.strictEqual(r.read(38)[0], 2, 'only works in hold');
 });
 
 test('wait for a digital input holds the step', () => {

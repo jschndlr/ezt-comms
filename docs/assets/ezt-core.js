@@ -297,7 +297,7 @@
     this.startStep = 1;
     this.tune = {};
     var r = this.regs, self = this;
-    r[0] = 1; r[7] = 0; r[8] = 50; r[9] = 480; r[13] = 1900; r[14] = -730 & 0xFFFF; r[18] = 30;
+    r[0] = 1; r[7] = 0; r[8] = 50; r[9] = 480; r[13] = 1900; r[14] = -730 & 0xFFFF; r[16] = 1; r[18] = 30;
     r[22] = 3;
     this.pv = [23, 50, 23, 23, 23];
     this.mon = [23, 23, 23, 23, 23, 23, 23, 23];
@@ -436,7 +436,7 @@
     }
     if (a === 24) return this.control(raw);
     if (a === 25) {
-      if (!this.run) { this.warning = 'No program is running.'; return 0; }
+      if (!this.run || !this.run.hold) { this.warning = 'Nothing happened: put the program in hold before you change step.'; return 0; }
       this.enterStep(clamp(this.run.step + (raw === 2 ? 1 : -1), 1, this.program.steps.length + 1));
       return 0;
     }

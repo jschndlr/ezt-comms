@@ -19,6 +19,17 @@
 <li><strong>Addresses start at 0.</strong> If your software asks for a "4xxxx" number, add 400001. Register 60 becomes 400061.</li>
 <li><strong>Each bit in a flag register is a separate switch.</strong> Read the register, change your bit, then write it back.</li>
 </ul>
+<details><summary>Which loop is which on my chamber?</summary>
+<div class="scroll"><table><thead><tr><th>Chamber</th><th>Loop 1</th><th>Loop 2</th><th>Loop 3</th><th>Loop 4</th><th>Loop 5</th></tr></thead><tbody>
+<tr><th>Temperature</th><td>Temperature</td><td>Product</td><td></td><td></td><td></td></tr>
+<tr><th>Temperature and humidity</th><td>Temperature</td><td>Humidity</td><td>Product</td><td></td><td></td></tr>
+<tr><th>Altitude</th><td>Temperature</td><td>Altitude</td><td>Product</td><td></td><td></td></tr>
+<tr><th>Altitude with humidity</th><td>Temperature</td><td>Humidity</td><td>Altitude</td><td>Product</td><td></td></tr>
+<tr><th>VTS and TSB thermal shock</th><td>Hot chamber or bath</td><td>Cold chamber or bath</td><td>Product</td><td></td><td></td></tr>
+<tr><th>DTS thermal shock</th><td>Left chamber</td><td>Center chamber</td><td>Right chamber</td><td>DUT left basket</td><td>DUT right basket</td></tr>
+</tbody></table></div>
+<p>The "All Loops View" screen shows the loops in the same order, so the first entry is loop 1.</p>
+</details>
 <div class="row">
 <label class="field grow">Search by number or name<input type="search" id="q" placeholder="Try 61, humidity or alarm"></label>
 <label class="field">Show<select id="access"><option value="">All registers</option><option value="r">Can be read</option><option value="w">Can be written</option></select></label>

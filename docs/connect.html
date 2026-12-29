@@ -20,8 +20,9 @@
 <tbody>
 <tr><th>Use it for</th><td>One controller close to the computer</td><td>Several controllers, or a long cable</td></tr>
 <tr><th>Controllers</th><td>1</td><td>Up to 31</td></tr>
-<tr><th>Cable length</th><td>About 50 feet</td><td>About 4,000 feet</td></tr>
+<tr><th>Cable length</th><td>Up to 50 feet</td><td>CSZ recommends 350 feet or less in total</td></tr>
 <tr><th>Cable</th><td>Null-modem cable (transmit, receive, common)</td><td>Shielded twisted pair, 24 AWG</td></tr>
+<tr><th>Connector on the chamber</th><td>9-pin D-sub</td><td>Two RJ-11 sockets, wired the same. Use pins 3 and 4.</td></tr>
 <tr><th>Adapter</th><td>USB to RS-232, if the computer has no serial port</td><td>USB to RS-485, or an RS-232 to RS-485 converter. It must be half duplex with automatic send control.</td></tr>
 </tbody></table></div>
 <p>Only one of the two can be active on the controller at a time. If your chamber has the GPIB option, it uses the RS-485 connection.</p>
@@ -29,13 +30,14 @@
 <h3>RS-485 wiring</h3>
 <ul>
 <li>Connect T+/R+ to T+/R+ and T-/R- to T-/R-. Go by the plus and minus signs: adapter makers do not agree on which wire is "A" and which is "B". If nothing answers, swap the two wires.</li>
-<li>Put a 120 ohm resistor across the pair at the computer and at the last controller only.</li>
+<li>Run one cable from the computer to the first chamber, then on from chamber to chamber. Do not run a separate cable to each one.</li>
+<li>Long runs may need a resistor across the pair at the last chamber, and at the computer if its converter calls for one. CSZ's manuals give 120 ohms as typical for twisted pair in one place and 220 ohms in another, so follow your converter's instructions.</li>
 <li>Ground the cable shield at one end only.</li>
 <li>Give every controller its own address.</li>
 </ul>
 
 <h2>2. Set up the controller</h2>
-<p>Open the device settings menu on the touch screen and choose <strong>Comms</strong>. Check the address and parity. The other settings are fixed.</p>
+<p>On the touch screen, choose <strong>System</strong>, <strong>Settings</strong>, <strong>Comms</strong>, then <strong>User</strong>. Check the address and parity, and press <strong>Save</strong> if you change them. The other settings are fixed.</p>
 <div class="scroll"><table><tbody>
 <tr><th>Protocol</th><td>Modbus RTU on a serial port</td></tr>
 <tr><th>Baud rate</th><td>9600 (fixed)</td></tr>
@@ -43,7 +45,7 @@
 <tr><th>Parity</th><td>Even by default. Odd and none can be selected.</td></tr>
 <tr><th>Controller address</th><td>1 by default</td></tr>
 <tr><th>Connection</th><td>RS-232 with a null-modem cable, or RS-485. Only one can be active at a time.</td></tr>
-<tr><th>Over Ethernet</th><td><a href="modbus-tcp.html">Modbus TCP</a>, port 502, built in or through a converter</td></tr>
+<tr><th>Over Ethernet</th><td><a href="modbus-tcp.html">Modbus TCP</a>, port 502</td></tr>
 </tbody></table></div>
 
 <h2>3. Find the port on your computer</h2>
@@ -64,8 +66,7 @@
 <h2>If nothing answers</h2>
 <p>The controller stays silent when a message has the wrong address, parity, format or CRC. It does not send an error. Check these in order:</p>
 <ol>
-<li>The address and parity in your software match the Comms screen.</li>
-<li>The right connection, RS-232 or RS-485, is turned on in the Comms screen.</li>
+<li>The address and parity in your software match the User communications screen.</li>
 <li>You picked the right COM port and nothing else has it open.</li>
 <li>For RS-232, the cable is a null-modem cable. A straight-through cable will not work without a null-modem adapter.</li>
 <li>For RS-485, the plus and minus wires are not swapped and the converter is half duplex.</li>

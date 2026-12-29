@@ -40,13 +40,13 @@ Then follow the [simulator instructions](https://jschndlr.github.io/ezt-comms/si
 | Parity | Even, unless changed on the controller |
 | Controller address | 1, unless changed on the controller |
 | Serial cable | RS-232 with a null-modem cable, or RS-485 |
-| Modbus TCP | Port 502. The unit ID is the controller address. Some controllers need a converter. |
+| Modbus TCP | Port 502. The unit ID is the controller address. |
 
 | Register | What it is |
 | --- | --- |
 | 60 | Loop 1 set point (normally temperature) |
 | 61 | Loop 1 process value |
-| 72 | Loop 2 set point (normally humidity) |
+| 72 | Loop 2 set point (humidity on humidity chambers) |
 | 73 | Loop 2 process value |
 
 Values have one implied decimal place, so 236 means 23.6.

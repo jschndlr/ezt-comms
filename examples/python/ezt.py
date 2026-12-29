@@ -52,7 +52,7 @@ class EZT:
         import serial
 
         # The controller is fixed at 9600 baud, 8 data bits, 1 stop bit.
-        # Parity must match the controller's Comms screen: "E", "O" or "N".
+        # Parity must match the controller's User communications screen: "E", "O" or "N".
         if port.startswith(("/dev/pts/", "/dev/ttys")):
             parity = "N"  # the simulator's virtual ports have no parity setting
         self.port = serial.Serial(

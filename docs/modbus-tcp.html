@@ -14,23 +14,23 @@
 <h1>Modbus TCP over Ethernet</h1>
 <p class="lead">Modbus TCP uses the same registers and the same rules as the serial port. Only the connection and the start and end of each message change.</p>
 
-<h2>Check what your controller has</h2>
-<p>Open the device settings menu on the touch screen, choose <strong>Comms</strong>, and look for a Modbus TCP setting.</p>
-<div class="scroll"><table><thead><tr><th>What you find</th><th>What to do</th></tr></thead><tbody>
-<tr><th>A Modbus TCP setting</th><td>Turn it on and connect the Ethernet port to your network. The controller gets its IP address from the network and shows it on the Comms screen.</td></tr>
-<tr><th>No Modbus TCP setting</th><td>Connect a serial-to-Ethernet converter to the RS-485 port. It must translate Modbus TCP to Modbus RTU, not only pass bytes through. CSZ's <a href="https://www.cszindustrial.com/portals/1/pdf/EZView_Network_Communications_Guide_RevE.pdf">EZ-View network guide</a> uses the Future Design Controls PC-E. Set its serial side to 9600 baud, 8 data bits, even parity, 1 stop bit.</td></tr>
-</tbody></table></div>
-<div class="note"><p>The CSZ EZT-570S communication manual, Rev C, describes only the serial connection. The settings below follow the Modbus TCP standard and CSZ's manual for the related EZT-570L. Test them on your controller first.</p></div>
+<h2>Find the controller's IP address</h2>
+<ol>
+<li>Connect the chamber's Ethernet port to your network with a standard network cable.</li>
+<li>On the touch screen, choose <strong>System</strong>, <strong>Settings</strong>, <strong>Comms</strong>, then <strong>User</strong>.</li>
+<li>Note the IP address and the Modbus address. An IP address of 127.0.0.1 means the controller is not connected to a network.</li>
+</ol>
+<p>There is nothing to turn on: Modbus TCP is always active. By default the network gives the controller its IP address, so it can change. To keep it the same, ask your network administrator to reserve it, or press <strong>Ethernet</strong> on that screen, turn DHCP off and enter a fixed address. The controller supports IPv4 only.</p>
 
-<h2>Settings</h2>
+<h2>Settings for your software</h2>
 <div class="scroll"><table><tbody>
-<tr><th>Address</th><td>The controller's or converter's IP address</td></tr>
+<tr><th>IP address</th><td>The address shown on the User communications screen</td></tr>
 <tr><th>Port</th><td>502</td></tr>
-<tr><th>Unit ID</th><td>The controller address on the Comms screen, normally 1</td></tr>
+<tr><th>Unit ID</th><td>The Modbus address shown on the same screen, normally 1</td></tr>
 <tr><th>Functions</th><td>03 to read, 06 to write one register, 10 hex to send programs</td></tr>
 <tr><th>Registers</th><td>The same as serial. <a href="registers.html">See the list</a>.</td></tr>
 </tbody></table></div>
-<p>Baud rate and parity do not apply. Ask your network administrator for a fixed or reserved IP address, so that it does not change.</p>
+<p>Baud rate and parity do not apply. These settings come from section 9.3.5 of the <a href="https://www.cszindustrial.com/portals/1/pdf/EZT570S_User_Manual_RevD.pdf">EZT-570S user manual, Rev D</a>.</p>
 
 <h2>What changes in a message</h2>
 <p>Modbus TCP adds a 6-byte header and drops the CRC. The controller copies the transaction number into its reply, so you can match the two.</p>

@@ -19,7 +19,7 @@ public sealed class Ezt : IDisposable
 
     /// <param name="port">"COM3" for a serial port, "tcp:192.168.0.50" for Modbus TCP, or "tcp:127.0.0.1:5502" for the desktop simulator.</param>
     /// <param name="address">Controller address. In Modbus TCP it is sent as the unit ID.</param>
-    /// <param name="parity">Must match the controller's Comms screen. Even is the default.</param>
+    /// <param name="parity">Must match the controller's User communications screen. Even is the default.</param>
     public Ezt(string port, byte address = 1, Parity parity = Parity.Even)
     {
         _address = address;

@@ -217,7 +217,7 @@ class EZT:
         import serial
 
         # The controller is fixed at 9600 baud, 8 data bits, 1 stop bit.
-        # Parity must match the controller&#x27;s Comms screen: &quot;E&quot;, &quot;O&quot; or &quot;N&quot;.
+        # Parity must match the controller&#x27;s User communications screen: &quot;E&quot;, &quot;O&quot; or &quot;N&quot;.
         if port.startswith((&quot;/dev/pts/&quot;, &quot;/dev/ttys&quot;)):
             parity = &quot;N&quot;  # the simulator&#x27;s virtual ports have no parity setting
         self.port = serial.Serial(
@@ -397,7 +397,7 @@ public sealed class Ezt : IDisposable
 
     /// &lt;param name=&quot;port&quot;&gt;&quot;COM3&quot; for a serial port, &quot;tcp:192.168.0.50&quot; for Modbus TCP, or &quot;tcp:127.0.0.1:5502&quot; for the desktop simulator.&lt;/param&gt;
     /// &lt;param name=&quot;address&quot;&gt;Controller address. In Modbus TCP it is sent as the unit ID.&lt;/param&gt;
-    /// &lt;param name=&quot;parity&quot;&gt;Must match the controller&#x27;s Comms screen. Even is the default.&lt;/param&gt;
+    /// &lt;param name=&quot;parity&quot;&gt;Must match the controller&#x27;s User communications screen. Even is the default.&lt;/param&gt;
     public Ezt(string port, byte address = 1, Parity parity = Parity.Even)
     {
         _address = address;
@@ -558,6 +558,14 @@ int main(void)
 
 <h2 id="labview">LabVIEW</h2>
 <p>CSZ offers <a href="https://www.cszindustrial.com/portals/1/downloads/EZT560_Serial_Communications.zip">serial communication VIs</a> for the EZT-560 and EZT-570, saved in LabVIEW 6.1. A newer LabVIEW version may need to convert them first. They are also listed on the <a href="https://www.cszindustrial.com/Resources/Software-Manuals.aspx">CSZ manuals page</a>.</p>
+
+<h2 id="gpib">GPIB</h2>
+<p>Chambers with the GPIB option use an ICS Electronics 4899 converter, normally at GPIB address 4. It takes short text commands:</p>
+<ul>
+<li><code>R? 61,1</code> reads the loop 1 process value. A reply of 527 means 52.7.</li>
+<li><code>W 60, 550</code> sets the loop 1 set point to 55.0.</li>
+</ul>
+<p>Leave the controller's Modbus address at 1, which the converter expects. Section 9.2 of the <a href="https://www.cszindustrial.com/portals/1/pdf/EZT570S_User_Manual_RevD.pdf">user manual</a> lists every command.</p>
 
 <h2 id="library">Using a Modbus library</h2>
 <p>Most Modbus libraries and PLC blocks work. Set them up like this:</p>
