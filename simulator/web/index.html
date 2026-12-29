@@ -9,7 +9,7 @@
 </head>
 <body>
 <main class="wrap">
-  <h1>EZT-570S / EZT-580S simulator</h1>
+  <h1><span class="nb">EZT-570S</span> / <span class="nb">EZT-580S</span> simulator</h1>
   <p class="lead">This program answers like a controller, over a serial port (Modbus RTU) or a network (Modbus TCP). Point your software at one of the connections below.</p>
   <section class="panel">
     <h2>Connections</h2>
@@ -59,7 +59,7 @@
     const r = await fetch('api/' + path, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     if (!r.ok) throw new Error(await r.text());
     const data = await r.json();
-    if (data.error) throw new Error(data.error);
+    if (data.error) throw new Error(data.error[0].toUpperCase() + data.error.slice(1));
     return data;
   }
   const backend = { snapshot: (since) => api('state?since=' + since), action: (name, args) => api('action', { name, args }) };

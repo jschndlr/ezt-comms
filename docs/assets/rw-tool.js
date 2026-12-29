@@ -45,6 +45,7 @@
       return a;
     }
     async function exchange(req) {
+      wire.replaceChildren(); table.hidden = true;
       var x = await opts.exchange(req), how = { kind: 'response', request: x.sent, protocol: x.protocol };
       wire.replaceChildren(h('p', { class: 'dir', text: 'Sent' }), frame(x.sent, { protocol: x.protocol }));
       if (!x.received) throw new Error('No reply. The controller also stays silent when the address is wrong.');
