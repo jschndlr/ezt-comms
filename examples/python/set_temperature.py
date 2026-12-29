@@ -2,14 +2,15 @@
 
     python set_temperature.py 40.0 COM3
 
-Without a port it uses the desktop simulator.
+For Modbus TCP, use tcp:// and the IP address in place of COM3. Without a port it
+uses the desktop simulator.
 """
 import sys
 
 from ezt import EZT
 
 target = float(sys.argv[1])
-port = sys.argv[2] if len(sys.argv) > 2 else "socket://127.0.0.1:5020"
+port = sys.argv[2] if len(sys.argv) > 2 else "tcp://127.0.0.1:5502"
 
 with EZT(port) as chamber:
     high = chamber.read_value(64)

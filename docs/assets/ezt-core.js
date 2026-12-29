@@ -1,5 +1,5 @@
 /*
- * EZT-570S / EZT-580S Modbus RTU core: framing, message decoding and a
+ * EZT-570S / EZT-580S Modbus core (RTU and TCP): framing, message decoding and a
  * simulated controller. No dependencies except ezt-registers.js.
  *
  * Runs unchanged in a browser, in Node (tests) and inside the desktop
@@ -68,6 +68,22 @@
     return seal(out);
   }
 
+  // ------------------------------------------------------------- Modbus TCP
+
+  /** Turn an RTU message into a Modbus TCP one: a 6-byte header, no CRC. */
+  function toTcp(rtu, transaction) {
+    var body = rtu.slice(0, -2);
+    return [hi(transaction), lo(transaction), 0, 0, hi(body.length), lo(body.length)].concat(body);
+  }
+  /** Turn a Modbus TCP message into the matching RTU one. Throws if the header is wrong. */
+  function fromTcp(tcp) {
+    if (tcp.length < 8) throw new Error('A Modbus TCP message has at least 8 bytes.');
+    if (tcp[2] || tcp[3]) throw new Error('Bytes 3 and 4 (the protocol number) must be 00 00.');
+    var len = word(tcp[4], tcp[5]);
+    if (len !== tcp.length - 6) throw new Error('The header says ' + len + ' bytes follow, but there are ' + (tcp.length - 6) + '.');
+    return seal(tcp.slice(6));
+  }
+
   // ----------------------------------------------------------------- values
 
   /** Real value to the 16-bit number sent on the wire. */
@@ -97,16 +113,18 @@
 
   // --------------------------------------------------------------- decoding
 
-  var EXCEPTIONS = { 1: 'Illegal command', 2: 'Illegal data address', 3: 'Illegal data value' };
+  var EXCEPTIONS = { 1: 'Illegal command', 2: 'Illegal data address', 3: 'Illegal data value', 10: 'Gateway path unavailable', 11: 'Gateway got no answer from the controller' };
   var FUNCTIONS = { 3: 'Read registers', 6: 'Write one register', 8: 'Loopback', 16: 'Write program registers' };
 
   /**
    * Split a message into labelled parts.
    * opts.kind      "request" or "response"
    * opts.request   the request bytes, which give a read response its addresses
+   * opts.protocol  "rtu" (default) or "tcp"
    */
   function describe(bytes, opts) {
     opts = opts || {};
+    if (opts.protocol === 'tcp') return describeTcp(bytes, opts);
     var kind = opts.kind || 'request', parts = [], values = [], problems = [];
     function part(role, from, len, label) {
       if (from < bytes.length) parts.push({ role: role, bytes: bytes.slice(from, Math.min(from + len, bytes.length)), label: label });
@@ -170,6 +188,22 @@
     }
     part('crc', end, 2, ok ? 'CRC, correct' : 'CRC, wrong');
     return { parts: parts, values: values, problems: problems, summary: summary, crcOk: ok };
+  }
+
+  function describeTcp(bytes, opts) {
+    var rtu;
+    try { rtu = fromTcp(bytes); }
+    catch (e) { return { parts: [{ role: 'data', bytes: bytes, label: 'Not a complete Modbus TCP message' }], values: [], problems: [e.message], summary: 'Not a Modbus TCP message', crcOk: false }; }
+    var request = opts.request, d;
+    try { request = request && fromTcp(request); } catch (e) { request = null; }
+    d = describe(rtu, { kind: opts.kind, request: request });
+    d.parts.pop(); // the CRC, which Modbus TCP does not have
+    d.parts[0] = { role: 'address', bytes: [bytes[6]], label: 'Unit ID ' + bytes[6] };
+    d.parts.unshift(
+      { role: 'crc', bytes: bytes.slice(0, 2), label: 'Transaction ' + word(bytes[0], bytes[1]) },
+      { role: 'address', bytes: bytes.slice(2, 4), label: 'Protocol, always 0' },
+      { role: 'count', bytes: bytes.slice(4, 6), label: word(bytes[4], bytes[5]) + ' bytes follow' });
+    return d;
   }
 
   /** Number of bytes in the reply to a request, for hosts reading a serial port. */
@@ -306,10 +340,10 @@
    * A null response means the controller stays silent, as the real one does
    * for a bad CRC or a message meant for another address.
    */
-  Device.prototype.handle = function (bytes) {
+  Device.prototype.handle = function (bytes, tcp) {
     var self = this, d = describe(bytes, { kind: 'request' });
-    function silent(why, level) {
-      self.note(level || 'warn', why, { rx: hex(bytes) });
+    function silent(why) {
+      self.note('warn', why, { rx: hex(tcp || bytes) });
       return { response: null, delay: 0 };
     }
     if (bytes.length < 4 || !crcOk(bytes)) return silent('No reply: ' + (bytes.length < 4 ? 'message too short.' : 'the CRC is wrong.'));
@@ -323,11 +357,21 @@
     if (hit && /^exception[123]$/.test(this.faults.mode)) pdu = [bytes[1] | 0x80, +this.faults.mode.slice(-1)];
     else pdu = this.execute(bytes);
     var out = seal([this.address].concat(pdu));
-    if (hit && this.faults.mode === 'badcrc') { out[out.length - 1] ^= 0xFF; this.warning = 'Reply sent with a wrong CRC because that fault is on.'; }
+    if (hit && tcp && this.faults.mode === 'badcrc') this.warning = 'The wrong CRC fault has no effect here: Modbus TCP has no CRC.';
+    else if (hit && this.faults.mode === 'badcrc') { out[out.length - 1] ^= 0xFF; this.warning = 'Reply sent with a wrong CRC because that fault is on.'; }
     var failed = pdu[0] & 0x80;
     var text = d.summary + (failed ? ': refused, ' + EXCEPTIONS[pdu[1]].toLowerCase() + '.' : '.') + (this.warning ? ' ' + this.warning : '');
-    this.note(failed || this.warning ? 'warn' : 'ok', text, { rx: hex(bytes), tx: hex(out) });
+    this.note(failed || this.warning ? 'warn' : 'ok', text, { rx: hex(tcp || bytes), tx: hex(tcp ? toTcp(out, word(tcp[0], tcp[1])) : out) });
     return { response: out, delay: this.faults.delay };
+  };
+
+  /** The same for one whole Modbus TCP message. */
+  Device.prototype.handleTcp = function (bytes) {
+    var rtu;
+    try { rtu = fromTcp(bytes); }
+    catch (e) { this.note('warn', 'No reply: ' + e.message, { rx: hex(bytes) }); return { response: null, delay: 0 }; }
+    var r = this.handle(rtu, bytes);
+    return { response: r.response && toTcp(r.response, word(bytes[0], bytes[1])), delay: r.delay };
   };
 
   Device.prototype.execute = function (b) {
@@ -670,6 +714,7 @@
   return {
     registers: R, crc16: crc16, seal: seal, crcOk: crcOk, hex: hex, hexWord: hexWord, parseHex: parseHex, word: word, hi: hi, lo: lo, signed: signed,
     readRequest: readRequest, writeRequest: writeRequest, writeManyRequest: writeManyRequest,
+    toTcp: toTcp, fromTcp: fromTcp,
     encode: encode, format: format, describe: describe, replyLength: replyLength,
     packName: packName, unpackName: unpackName,
     Assembler: Assembler, Device: Device, EXCEPTIONS: EXCEPTIONS

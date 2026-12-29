@@ -1,5 +1,6 @@
 // EZT simulator: behaves like an EZT-570S or EZT-580S controller so software
-// can be written and tested without a chamber.
+// can be written and tested without a chamber. It can also bridge a serial port
+// to controllers on the network.
 package main
 
 import (
@@ -41,7 +42,7 @@ func main() {
 	port := flag.String("port", "", "serial port to answer on, such as COM5 or /dev/ttyUSB0")
 	parity := flag.String("parity", "even", "serial parity: even, odd or none")
 	address := flag.Int("address", 1, "controller address, 1 to 247")
-	tcp := flag.String("tcp", "127.0.0.1:5020", "answer Modbus RTU messages on this TCP address; empty turns it off")
+	tcp := flag.String("tcp", "", "answer Modbus TCP on this address only, such as :502 to accept other computers, or off (default 127.0.0.1, ports 502 and 5502)")
 	virtual := flag.Bool("pty", false, "create a virtual serial port (Mac and Linux)")
 	panelAddr := flag.String("panel", "127.0.0.1:5700", "address of the control panel")
 	noBrowser := flag.Bool("no-browser", false, "do not open the control panel in a browser")
@@ -74,21 +75,35 @@ func main() {
 		fail("Could not open the control panel on %s. Is the simulator already running?\n%v", *panelAddr, err)
 	}
 	st := status{Desktop: true, Version: version}
-	if *tcp != "" {
-		t, err := net.Listen("tcp", *tcp)
+	addresses := []string{*tcp}
+	switch *tcp {
+	case "off":
+		addresses = nil
+	case "":
+		// Mac and Linux may not allow port 502, so 5502 is always there too.
+		addresses = []string{"127.0.0.1:502", "127.0.0.1:5502"}
+	}
+	for _, a := range addresses {
+		t, err := net.Listen("tcp", a)
 		if err != nil {
-			fail("Could not listen on TCP %s: %v\nUse -tcp to choose another port.", *tcp, err)
+			if *tcp == "" && a == "127.0.0.1:502" {
+				fmt.Println("Port 502 is not available here, so only port 5502 is used.")
+				continue
+			}
+			fail("Could not listen on TCP %s: %v\nUse -tcp to choose another port.", a, err)
 		}
-		st.TCP = t.Addr().String()
+		st.TCP = append(st.TCP, t.Addr().String())
 		go serveTCP(d, t)
-		d.note("info", "Answering Modbus RTU messages on TCP "+st.TCP+".")
+		d.note("info", "Answering Modbus TCP on "+t.Addr().String()+".")
 	}
 	if *virtual {
 		if st.PTY, err = startPTY(d); err != nil {
 			fail("Could not create a virtual serial port: %v", err)
 		}
 	}
-	s := &SerialLine{dev: d, parity: *parity}
+	s := &SerialLine{dev: d, parity: *parity, answer: d.answer}
+	bridge := &Bridge{dev: d}
+	bridgeLine := &SerialLine{dev: d, parity: "even", answer: bridge.answer}
 	if *port != "" {
 		if err := s.open(*port, *parity); err != nil {
 			fail("%v", err)
@@ -102,5 +117,5 @@ func main() {
 	if !*noBrowser {
 		openBrowser(url)
 	}
-	fail("%v", http.Serve(l, panel(d, s, st)))
+	fail("%v", http.Serve(l, panel(d, s, bridgeLine, bridge, st)))
 }

@@ -2,7 +2,8 @@
 
     python log_to_csv.py chamber.csv COM3
 
-Without a port it uses the desktop simulator.
+For Modbus TCP, use tcp:// and the IP address in place of COM3. Without a port it
+uses the desktop simulator.
 """
 import csv
 import sys
@@ -12,7 +13,7 @@ from datetime import datetime
 from ezt import EZT, EZTError
 
 filename = sys.argv[1] if len(sys.argv) > 1 else "chamber.csv"
-port = sys.argv[2] if len(sys.argv) > 2 else "socket://127.0.0.1:5020"
+port = sys.argv[2] if len(sys.argv) > 2 else "tcp://127.0.0.1:5502"
 
 
 def tenths(raw):

@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var REPO = 'https://github.com/jschndlr/ezt-comms';
-  var PAGES = [['connect.html', 'Get connected'], ['simulator.html', 'Simulator'], ['tools.html', 'Serial tools'], ['registers.html', 'Registers'], ['programs.html', 'Programs'], ['examples.html', 'Examples'], ['faq.html', 'FAQ']];
+  var PAGES = [['connect.html', 'Get connected'], ['modbus-tcp.html', 'Modbus TCP'], ['simulator.html', 'Simulator'], ['tools.html', 'Serial tools'], ['registers.html', 'Registers'], ['programs.html', 'Programs'], ['examples.html', 'Examples'], ['faq.html', 'FAQ']];
   var here = location.pathname.split('/').pop() || 'index.html';
 
   function el(tag, attrs) {
@@ -17,16 +17,7 @@
     return e;
   }
 
-  /** Show a message as labelled, coloured bytes. */
-  function frame(bytes, opts) {
-    var d = EZT.describe(bytes, opts), box = el('div', { class: 'frame' }), max = 24;
-    d.parts.slice(0, max).forEach(function (p) {
-      box.append(el('span', { class: p.role }, el('b', { text: EZT.hex(p.bytes) }), el('small', { text: p.label })));
-    });
-    if (d.parts.length > max) box.append(el('span', { class: 'address' }, el('b', { text: '…' }), el('small', { text: d.parts.length - max + ' more parts' })));
-    return box;
-  }
-  window.EZTSite = { el: el, frame: frame, REPO: REPO };
+  window.EZTSite = { el: el, frame: EZTReadWrite.frame };
 
   var nav = el('nav', { 'aria-label': 'Main' });
   PAGES.forEach(function (p) { nav.append(el('a', { href: p[0], 'aria-current': p[0] === here ? 'page' : null, text: p[1] })); });

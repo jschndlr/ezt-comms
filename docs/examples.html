@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Example code: EZT-570S and EZT-580S</title>
-<meta name="description" content="Python, C# and C examples for reading and controlling an EZT-570S or EZT-580S over Modbus RTU.">
+<meta name="description" content="Python, C# and C examples for reading and controlling an EZT-570S or EZT-580S over Modbus RTU and Modbus TCP.">
 <link rel="icon" href="assets/icon.svg">
 <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -12,24 +12,25 @@
 <noscript><p class="wrap">This site needs JavaScript for its menu, simulator and tools.</p></noscript>
 <main id="main" class="wrap">
 <h1>Examples</h1>
-<p class="lead">Each example works with the <a href="simulator.html">downloaded simulator</a> and with a real controller. Only the port name changes.</p>
+<p class="lead">Each example works with the <a href="simulator.html">downloaded simulator</a> and with a real controller. Only the port name or IP address changes.</p>
 <p><a class="button" href="https://github.com/jschndlr/ezt-comms/archive/refs/heads/main.zip">Download all examples (ZIP)</a></p>
 <p>The ZIP holds this whole site. Look in its <code>examples</code> folder.</p>
 
 <h2 id="python">Python</h2>
-<p>Install the serial library once, then put the scripts in the same folder as <code>ezt.py</code>.</p>
+<p>Put the scripts in the same folder as <code>ezt.py</code>. Give them a port such as <code>COM3</code> for serial, or an address such as <code>tcp://192.168.0.50</code> for Modbus TCP. Serial ports need one extra library:</p>
 <pre><code>pip install pyserial</code></pre>
 <h3>Read the temperature</h3>
 <pre><code>&quot;&quot;&quot;Read loop 1 (normally temperature) once.
 
     python read_temperature.py COM3
-    python read_temperature.py socket://127.0.0.1:5020     (desktop simulator)
+    python read_temperature.py tcp://192.168.0.50
+    python read_temperature.py tcp://127.0.0.1:5502     (desktop simulator)
 &quot;&quot;&quot;
 import sys
 
 from ezt import EZT
 
-port = sys.argv[1] if len(sys.argv) &gt; 1 else &quot;socket://127.0.0.1:5020&quot;
+port = sys.argv[1] if len(sys.argv) &gt; 1 else &quot;tcp://127.0.0.1:5502&quot;
 
 with EZT(port) as chamber:
     print(&quot;Set point:    &quot;, chamber.read_value(60))
@@ -39,14 +40,15 @@ with EZT(port) as chamber:
 
     python set_temperature.py 40.0 COM3
 
-Without a port it uses the desktop simulator.
+For Modbus TCP, use tcp:// and the IP address in place of COM3. Without a port it
+uses the desktop simulator.
 &quot;&quot;&quot;
 import sys
 
 from ezt import EZT
 
 target = float(sys.argv[1])
-port = sys.argv[2] if len(sys.argv) &gt; 2 else &quot;socket://127.0.0.1:5020&quot;
+port = sys.argv[2] if len(sys.argv) &gt; 2 else &quot;tcp://127.0.0.1:5502&quot;
 
 with EZT(port) as chamber:
     high = chamber.read_value(64)
@@ -61,7 +63,8 @@ with EZT(port) as chamber:
 
     python log_to_csv.py chamber.csv COM3
 
-Without a port it uses the desktop simulator.
+For Modbus TCP, use tcp:// and the IP address in place of COM3. Without a port it
+uses the desktop simulator.
 &quot;&quot;&quot;
 import csv
 import sys
@@ -71,7 +74,7 @@ from datetime import datetime
 from ezt import EZT, EZTError
 
 filename = sys.argv[1] if len(sys.argv) &gt; 1 else &quot;chamber.csv&quot;
-port = sys.argv[2] if len(sys.argv) &gt; 2 else &quot;socket://127.0.0.1:5020&quot;
+port = sys.argv[2] if len(sys.argv) &gt; 2 else &quot;tcp://127.0.0.1:5502&quot;
 
 
 def tenths(raw):
@@ -103,14 +106,15 @@ with EZT(port) as chamber, open(filename, &quot;a&quot;, newline=&quot;&quot;) a
     python download_program.py COM3
     python download_program.py COM3 --run
 
-Without a port it uses the desktop simulator.
+For Modbus TCP, use tcp:// and the IP address in place of COM3. Without a port it
+uses the desktop simulator.
 &quot;&quot;&quot;
 import sys
 
 from ezt import EZT
 
 args = [a for a in sys.argv[1:] if a != &quot;--run&quot;]
-port = args[0] if args else &quot;socket://127.0.0.1:5020&quot;
+port = args[0] if args else &quot;tcp://127.0.0.1:5502&quot;
 
 CHAMBER_ON = 1 &lt;&lt; 0  # chamber event 1
 HUMIDITY_ON = 1 &lt;&lt; 1  # chamber event 2
@@ -159,29 +163,32 @@ with EZT(port) as chamber:
         chamber.write(24, 4)  # run
         print(&quot;Running step&quot;, chamber.read(38)[0])</code></pre>
 <details><summary>ezt.py, the file the other scripts use</summary>
-<pre><code>&quot;&quot;&quot;Talk to an EZT-570S or EZT-580S controller over Modbus RTU.
+<pre><code>&quot;&quot;&quot;Talk to an EZT-570S or EZT-580S controller over Modbus RTU or Modbus TCP.
 
-Needs Python 3.8 or later and pyserial:  pip install pyserial
+Needs Python 3.8 or later. Serial ports also need pyserial:  pip install pyserial
 
     from ezt import EZT
 
-    with EZT(&quot;COM3&quot;) as chamber:                       # a real controller
+    with EZT(&quot;COM3&quot;) as chamber:                  # serial port (Modbus RTU)
         print(chamber.read_value(61))                  # loop 1 process value
 
-    with EZT(&quot;socket://127.0.0.1:5020&quot;) as chamber:    # the desktop simulator
+    with EZT(&quot;tcp://192.168.0.50&quot;) as chamber:    # network (Modbus TCP, port 502)
+        print(chamber.read_value(61))
+
+    with EZT(&quot;tcp://127.0.0.1:5502&quot;) as chamber:  # the desktop simulator
         chamber.write_value(60, 40.0)                  # loop 1 set point
 &quot;&quot;&quot;
+import socket
 import struct
 import time
-
-import serial
 
 
 class EZTError(Exception):
     &quot;&quot;&quot;The controller refused a request or did not answer correctly.&quot;&quot;&quot;
 
 
-EXCEPTIONS = {1: &quot;illegal command&quot;, 2: &quot;illegal data address&quot;, 3: &quot;illegal data value&quot;}
+EXCEPTIONS = {1: &quot;illegal command&quot;, 2: &quot;illegal data address&quot;, 3: &quot;illegal data value&quot;,
+              10: &quot;gateway path unavailable&quot;, 11: &quot;gateway got no answer from the controller&quot;}
 
 
 def crc16(data):
@@ -196,22 +203,35 @@ def crc16(data):
 
 class EZT:
     def __init__(self, port, address=1, parity=&quot;E&quot;, timeout=1.0, retries=2):
+        self.address = address  # also the unit ID in Modbus TCP
+        self.retries = retries
+        self.timeout = timeout
+        self._last = 0.0
+        self.tcp = None
+        if port.startswith(&quot;tcp://&quot;):
+            host, _, number = port[6:].partition(&quot;:&quot;)
+            self.tcp = (host, int(number or 502))
+            self._transaction = 0
+            self._socket = None
+            return
+        import serial
+
         # The controller is fixed at 9600 baud, 8 data bits, 1 stop bit.
         # Parity must match the controller&#x27;s Comms screen: &quot;E&quot;, &quot;O&quot; or &quot;N&quot;.
         if port.startswith((&quot;/dev/pts/&quot;, &quot;/dev/ttys&quot;)):
             parity = &quot;N&quot;  # the simulator&#x27;s virtual ports have no parity setting
-        self.address = address
-        self.retries = retries
-        self.port = serial.serial_for_url(
+        self.port = serial.Serial(
             port, baudrate=9600, bytesize=8, parity=parity, stopbits=1, timeout=timeout
         )
-        self._last = 0.0
 
     def __enter__(self):
         return self
 
     def __exit__(self, *_):
-        self.port.close()
+        if not self.tcp:
+            self.port.close()
+        elif self._socket:
+            self._socket.close()
 
     # ---- raw registers
 
@@ -282,25 +302,57 @@ class EZT:
     def _exchange(self, body):
         # Leave a gap between messages so the controller can tell them apart.
         time.sleep(max(0.0, self._last + 0.05 - time.monotonic()))
-        self.port.reset_input_buffer()
-        self.port.write(body + crc16(body))
         try:
-            head = self._take(3)
-            if head[1] &amp; 0x80:
-                size = 5
-            elif head[1] == 3:
-                size = 5 + head[2]
-            else:
-                size = 8
-            reply = head + self._take(size - 3)
+            reply = self._exchange_tcp(body) if self.tcp else self._exchange_serial(body)
         finally:
             self._last = time.monotonic()
-        if crc16(reply[:-2]) != reply[-2:]:
-            raise TimeoutError(&quot;the reply was damaged (wrong CRC)&quot;)
         if reply[0] != body[0] or reply[1] &amp; 0x7F != body[1]:
             raise TimeoutError(&quot;the reply was for a different request&quot;)
         if reply[1] &amp; 0x80:
             raise EZTError(&quot;refused: &quot; + EXCEPTIONS.get(reply[2], &quot;code %d&quot; % reply[2]))
+        return reply
+
+    def _exchange_tcp(self, body):
+        &quot;&quot;&quot;Modbus TCP: a 6-byte header in front, and no CRC.&quot;&quot;&quot;
+        self._transaction = self._transaction % 65535 + 1
+        try:
+            if not self._socket:
+                self._socket = socket.create_connection(self.tcp, self.timeout)
+            self._socket.sendall(struct.pack(&quot;&gt;HHH&quot;, self._transaction, 0, len(body)) + body)
+            transaction, _, length = struct.unpack(&quot;&gt;HHH&quot;, self._take_tcp(6))
+            reply = self._take_tcp(length)
+            if transaction != self._transaction or length &lt; 3:
+                raise TimeoutError(&quot;the reply was for a different request&quot;)
+            return reply
+        except OSError as error:  # includes timeouts
+            if self._socket:
+                self._socket.close()
+                self._socket = None
+            raise TimeoutError(&quot;no reply from %s port %d (%s)&quot; % (*self.tcp, error)) from None
+
+    def _take_tcp(self, count):
+        data = b&quot;&quot;
+        while len(data) &lt; count:
+            more = self._socket.recv(count - len(data))
+            if not more:
+                raise ConnectionError(&quot;the connection was closed&quot;)
+            data += more
+        return data
+
+    def _exchange_serial(self, body):
+        &quot;&quot;&quot;Modbus RTU: a CRC at the end.&quot;&quot;&quot;
+        self.port.reset_input_buffer()
+        self.port.write(body + crc16(body))
+        head = self._take(3)
+        if head[1] &amp; 0x80:
+            size = 5
+        elif head[1] == 3:
+            size = 5 + head[2]
+        else:
+            size = 8
+        reply = head + self._take(size - 3)
+        if crc16(reply[:-2]) != reply[-2:]:
+            raise TimeoutError(&quot;the reply was damaged (wrong CRC)&quot;)
         return reply[:-2]
 
     def _take(self, count):
@@ -311,10 +363,11 @@ class EZT:
 </details>
 
 <h2 id="csharp">C#</h2>
-<p>With the .NET SDK installed, run <code>dotnet run -- COM3</code> in the <a href="https://github.com/jschndlr/ezt-comms/tree/main/examples/csharp">examples/csharp</a> folder.</p>
-<pre><code>// dotnet run -- COM3
-// dotnet run                 (uses the desktop simulator)
-var port = args.Length &gt; 0 ? args[0] : &quot;tcp:127.0.0.1:5020&quot;;
+<p>With the .NET SDK installed, run <code>dotnet run -- COM3</code> or <code>dotnet run -- tcp:192.168.0.50</code> in the <a href="https://github.com/jschndlr/ezt-comms/tree/main/examples/csharp">examples/csharp</a> folder.</p>
+<pre><code>// dotnet run -- COM3                (serial port)
+// dotnet run -- tcp:192.168.0.50    (Modbus TCP)
+// dotnet run                        (uses the desktop simulator)
+var port = args.Length &gt; 0 ? args[0] : &quot;tcp:127.0.0.1:5502&quot;;
 
 using var chamber = new Ezt(port);
 Console.WriteLine($&quot;Set point:     {chamber.ReadValue(60):F1}&quot;);
@@ -332,15 +385,18 @@ public class EztException : Exception
     public EztException(string message) : base(message) { }
 }
 
-/// &lt;summary&gt;Talks to an EZT-570S or EZT-580S controller over Modbus RTU.&lt;/summary&gt;
+/// &lt;summary&gt;Talks to an EZT-570S or EZT-580S controller over Modbus RTU or Modbus TCP.&lt;/summary&gt;
 public sealed class Ezt : IDisposable
 {
     private readonly byte _address;
     private readonly Stream _stream;
     private readonly IDisposable _owner;
     private readonly Action _clearInput;
+    private readonly bool _tcp;
+    private ushort _transaction;
 
-    /// &lt;param name=&quot;port&quot;&gt;&quot;COM3&quot; for a controller, or &quot;tcp:127.0.0.1:5020&quot; for the desktop simulator.&lt;/param&gt;
+    /// &lt;param name=&quot;port&quot;&gt;&quot;COM3&quot; for a serial port, &quot;tcp:192.168.0.50&quot; for Modbus TCP, or &quot;tcp:127.0.0.1:5502&quot; for the desktop simulator.&lt;/param&gt;
+    /// &lt;param name=&quot;address&quot;&gt;Controller address. In Modbus TCP it is sent as the unit ID.&lt;/param&gt;
     /// &lt;param name=&quot;parity&quot;&gt;Must match the controller&#x27;s Comms screen. Even is the default.&lt;/param&gt;
     public Ezt(string port, byte address = 1, Parity parity = Parity.Even)
     {
@@ -348,7 +404,8 @@ public sealed class Ezt : IDisposable
         if (port.StartsWith(&quot;tcp:&quot;))
         {
             var parts = port.Split(&#x27;:&#x27;);
-            var client = new TcpClient(parts[1], int.Parse(parts[2])) { ReceiveTimeout = 1000 };
+            _tcp = true;
+            var client = new TcpClient(parts[1], parts.Length &gt; 2 ? int.Parse(parts[2]) : 502) { ReceiveTimeout = 1000 };
             _owner = client;
             _stream = client.GetStream();
             _clearInput = () =&gt; { while (client.Available &gt; 0) _stream.ReadByte(); };
@@ -391,11 +448,7 @@ public sealed class Ezt : IDisposable
     {
         Thread.Sleep(50); // gap between messages
         _clearInput();
-        _stream.Write(AddCrc(body));
-        var head = Take(3);
-        var size = (head[1] &amp; 0x80) != 0 ? 5 : head[1] == 3 ? 5 + head[2] : 8;
-        var reply = head.Concat(Take(size - 3)).ToArray();
-        if (!AddCrc(reply[..^2]).SequenceEqual(reply)) throw new EztException(&quot;The reply was damaged (wrong CRC).&quot;);
+        var reply = _tcp ? ExchangeTcp(body) : ExchangeSerial(body);
         if (reply[0] != _address || (reply[1] &amp; 0x7F) != body[1]) throw new EztException(&quot;The reply was for a different request.&quot;);
         if ((reply[1] &amp; 0x80) != 0)
             throw new EztException(reply[2] switch
@@ -403,8 +456,32 @@ public sealed class Ezt : IDisposable
                 1 =&gt; &quot;Refused: illegal command.&quot;,
                 2 =&gt; &quot;Refused: illegal data address.&quot;,
                 3 =&gt; &quot;Refused: illegal data value.&quot;,
+                10 or 11 =&gt; &quot;The gateway could not reach the controller.&quot;,
                 _ =&gt; $&quot;Refused: code {reply[2]}.&quot;
             });
+        return reply;
+    }
+
+    // Modbus RTU: a CRC at the end.
+    private byte[] ExchangeSerial(byte[] body)
+    {
+        _stream.Write(AddCrc(body));
+        var head = Take(3);
+        var size = (head[1] &amp; 0x80) != 0 ? 5 : head[1] == 3 ? 5 + head[2] : 8;
+        var reply = head.Concat(Take(size - 3)).ToArray();
+        if (!AddCrc(reply[..^2]).SequenceEqual(reply)) throw new EztException(&quot;The reply was damaged (wrong CRC).&quot;);
+        return reply;
+    }
+
+    // Modbus TCP: a 6-byte header in front, and no CRC.
+    private byte[] ExchangeTcp(byte[] body)
+    {
+        _transaction++;
+        var header = new byte[] { High(_transaction), Low(_transaction), 0, 0, 0, Low(body.Length) };
+        _stream.Write(header.Concat(body).ToArray());
+        var head = Take(6);
+        var reply = Take(head[4] &lt;&lt; 8 | head[5]);
+        if (head[0] != header[0] || head[1] != header[1] || reply.Length &lt; 3) throw new EztException(&quot;The reply was for a different request.&quot;);
         return reply;
     }
 
@@ -483,8 +560,9 @@ int main(void)
 <p>CSZ offers <a href="https://www.cszindustrial.com/portals/1/downloads/EZT560_Serial_Communications.zip">serial communication VIs</a> for the EZT-560 and EZT-570, saved in LabVIEW 6.1. A newer LabVIEW version may need to convert them first. They are also listed on the <a href="https://www.cszindustrial.com/Resources/Software-Manuals.aspx">CSZ manuals page</a>.</p>
 
 <h2 id="library">Using a Modbus library</h2>
-<p>Most Modbus RTU libraries and PLC blocks work. Set them up like this:</p>
+<p>Most Modbus libraries and PLC blocks work. Set them up like this:</p>
 <ul>
+<li>For Modbus TCP, use port 502 and set the unit ID (sometimes called slave ID) to the controller's address, normally 1.</li>
 <li>Use function 03 ("read holding registers") to read, with at most 60 registers at a time.</li>
 <li>Use function 06 ("write single register") for control registers 0 to 179. The controller acknowledges function 10 hex ("write multiple registers") for these but does nothing. Many libraries choose it by default.</li>
 <li>Use function 10 hex only to <a href="programs.html">send a program</a>.</li>
@@ -493,6 +571,7 @@ int main(void)
 </main>
 <script src="assets/ezt-registers.js"></script>
 <script src="assets/ezt-core.js"></script>
+<script src="assets/rw-tool.js"></script>
 <script src="assets/site.js"></script>
 </body>
 </html>

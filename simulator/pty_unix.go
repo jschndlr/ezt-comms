@@ -59,7 +59,7 @@ func startPTY(d *Device) (string, error) {
 			line.chunks <- buf[:n]
 		}
 	}()
-	go func() { fmt.Println("Virtual port closed:", serve(d, line)) }()
+	go func() { fmt.Println("Virtual port closed:", serve(d, line, d.answer)) }()
 	d.note("info", "Virtual serial port ready: "+slave.Name())
 	return slave.Name(), nil
 }

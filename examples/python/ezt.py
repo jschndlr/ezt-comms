@@ -1,26 +1,29 @@
-"""Talk to an EZT-570S or EZT-580S controller over Modbus RTU.
+"""Talk to an EZT-570S or EZT-580S controller over Modbus RTU or Modbus TCP.
 
-Needs Python 3.8 or later and pyserial:  pip install pyserial
+Needs Python 3.8 or later. Serial ports also need pyserial:  pip install pyserial
 
     from ezt import EZT
 
-    with EZT("COM3") as chamber:                       # a real controller
+    with EZT("COM3") as chamber:                  # serial port (Modbus RTU)
         print(chamber.read_value(61))                  # loop 1 process value
 
-    with EZT("socket://127.0.0.1:5020") as chamber:    # the desktop simulator
+    with EZT("tcp://192.168.0.50") as chamber:    # network (Modbus TCP, port 502)
+        print(chamber.read_value(61))
+
+    with EZT("tcp://127.0.0.1:5502") as chamber:  # the desktop simulator
         chamber.write_value(60, 40.0)                  # loop 1 set point
 """
+import socket
 import struct
 import time
-
-import serial
 
 
 class EZTError(Exception):
     """The controller refused a request or did not answer correctly."""
 
 
-EXCEPTIONS = {1: "illegal command", 2: "illegal data address", 3: "illegal data value"}
+EXCEPTIONS = {1: "illegal command", 2: "illegal data address", 3: "illegal data value",
+              10: "gateway path unavailable", 11: "gateway got no answer from the controller"}
 
 
 def crc16(data):
@@ -35,22 +38,35 @@ def crc16(data):
 
 class EZT:
     def __init__(self, port, address=1, parity="E", timeout=1.0, retries=2):
+        self.address = address  # also the unit ID in Modbus TCP
+        self.retries = retries
+        self.timeout = timeout
+        self._last = 0.0
+        self.tcp = None
+        if port.startswith("tcp://"):
+            host, _, number = port[6:].partition(":")
+            self.tcp = (host, int(number or 502))
+            self._transaction = 0
+            self._socket = None
+            return
+        import serial
+
         # The controller is fixed at 9600 baud, 8 data bits, 1 stop bit.
         # Parity must match the controller's Comms screen: "E", "O" or "N".
         if port.startswith(("/dev/pts/", "/dev/ttys")):
             parity = "N"  # the simulator's virtual ports have no parity setting
-        self.address = address
-        self.retries = retries
-        self.port = serial.serial_for_url(
+        self.port = serial.Serial(
             port, baudrate=9600, bytesize=8, parity=parity, stopbits=1, timeout=timeout
         )
-        self._last = 0.0
 
     def __enter__(self):
         return self
 
     def __exit__(self, *_):
-        self.port.close()
+        if not self.tcp:
+            self.port.close()
+        elif self._socket:
+            self._socket.close()
 
     # ---- raw registers
 
@@ -121,25 +137,57 @@ class EZT:
     def _exchange(self, body):
         # Leave a gap between messages so the controller can tell them apart.
         time.sleep(max(0.0, self._last + 0.05 - time.monotonic()))
-        self.port.reset_input_buffer()
-        self.port.write(body + crc16(body))
         try:
-            head = self._take(3)
-            if head[1] & 0x80:
-                size = 5
-            elif head[1] == 3:
-                size = 5 + head[2]
-            else:
-                size = 8
-            reply = head + self._take(size - 3)
+            reply = self._exchange_tcp(body) if self.tcp else self._exchange_serial(body)
         finally:
             self._last = time.monotonic()
-        if crc16(reply[:-2]) != reply[-2:]:
-            raise TimeoutError("the reply was damaged (wrong CRC)")
         if reply[0] != body[0] or reply[1] & 0x7F != body[1]:
             raise TimeoutError("the reply was for a different request")
         if reply[1] & 0x80:
             raise EZTError("refused: " + EXCEPTIONS.get(reply[2], "code %d" % reply[2]))
+        return reply
+
+    def _exchange_tcp(self, body):
+        """Modbus TCP: a 6-byte header in front, and no CRC."""
+        self._transaction = self._transaction % 65535 + 1
+        try:
+            if not self._socket:
+                self._socket = socket.create_connection(self.tcp, self.timeout)
+            self._socket.sendall(struct.pack(">HHH", self._transaction, 0, len(body)) + body)
+            transaction, _, length = struct.unpack(">HHH", self._take_tcp(6))
+            reply = self._take_tcp(length)
+            if transaction != self._transaction or length < 3:
+                raise TimeoutError("the reply was for a different request")
+            return reply
+        except OSError as error:  # includes timeouts
+            if self._socket:
+                self._socket.close()
+                self._socket = None
+            raise TimeoutError("no reply from %s port %d (%s)" % (*self.tcp, error)) from None
+
+    def _take_tcp(self, count):
+        data = b""
+        while len(data) < count:
+            more = self._socket.recv(count - len(data))
+            if not more:
+                raise ConnectionError("the connection was closed")
+            data += more
+        return data
+
+    def _exchange_serial(self, body):
+        """Modbus RTU: a CRC at the end."""
+        self.port.reset_input_buffer()
+        self.port.write(body + crc16(body))
+        head = self._take(3)
+        if head[1] & 0x80:
+            size = 5
+        elif head[1] == 3:
+            size = 5 + head[2]
+        else:
+            size = 8
+        reply = head + self._take(size - 3)
+        if crc16(reply[:-2]) != reply[-2:]:
+            raise TimeoutError("the reply was damaged (wrong CRC)")
         return reply[:-2]
 
     def _take(self, count):

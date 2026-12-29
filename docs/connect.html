@@ -12,7 +12,7 @@
 <noscript><p class="wrap">This site needs JavaScript for its menu, simulator and tools.</p></noscript>
 <main id="main" class="wrap">
 <h1>Get connected</h1>
-<p class="lead">You need a cable, matching settings on both ends, and one test message.</p>
+<p class="lead">You need a cable, matching settings on both ends, and one test message. This page covers serial ports. For Ethernet, see <a href="modbus-tcp.html">Modbus TCP</a>.</p>
 
 <h2>1. Choose RS-232 or RS-485</h2>
 <div class="scroll"><table>
@@ -37,12 +37,13 @@
 <h2>2. Set up the controller</h2>
 <p>Open the device settings menu on the touch screen and choose <strong>Comms</strong>. Check the address and parity. The other settings are fixed.</p>
 <div class="scroll"><table><tbody>
-<tr><th>Protocol</th><td>Modbus RTU</td></tr>
+<tr><th>Protocol</th><td>Modbus RTU on a serial port</td></tr>
 <tr><th>Baud rate</th><td>9600 (fixed)</td></tr>
 <tr><th>Data bits, stop bits</th><td>8 data bits, 1 stop bit (fixed)</td></tr>
 <tr><th>Parity</th><td>Even by default. Odd and none can be selected.</td></tr>
 <tr><th>Controller address</th><td>1 by default</td></tr>
 <tr><th>Connection</th><td>RS-232 with a null-modem cable, or RS-485. Only one can be active at a time.</td></tr>
+<tr><th>Over Ethernet</th><td><a href="modbus-tcp.html">Modbus TCP</a>, port 502, built in or through a converter</td></tr>
 </tbody></table></div>
 
 <h2>3. Find the port on your computer</h2>
@@ -68,7 +69,7 @@
 <li>You picked the right COM port and nothing else has it open.</li>
 <li>For RS-232, the cable is a null-modem cable. A straight-through cable will not work without a null-modem adapter.</li>
 <li>For RS-485, the plus and minus wires are not swapped and the converter is half duplex.</li>
-<li>Your software uses Modbus <em>RTU</em>. The controller does not support Modbus ASCII.</li>
+<li>Your software uses Modbus <em>RTU</em> on the serial port, not ASCII or TCP.</li>
 </ol>
 
 <h2>Rules for reliable communication</h2>
@@ -81,6 +82,7 @@
 </main>
 <script src="assets/ezt-registers.js"></script>
 <script src="assets/ezt-core.js"></script>
+<script src="assets/rw-tool.js"></script>
 <script src="assets/site.js"></script>
 </body>
 </html>

@@ -13,6 +13,7 @@ The website is the easiest way to use this project. You do not need a GitHub acc
 | I want to… | Go to |
 | --- | --- |
 | Connect a computer to my controller | [Get connected](https://jschndlr.github.io/ezt-comms/connect.html) |
+| Use Ethernet (Modbus TCP), or connect EZ-View to it | [Modbus TCP](https://jschndlr.github.io/ezt-comms/modbus-tcp.html) |
 | Write software before I have a chamber | [Simulator](https://jschndlr.github.io/ezt-comms/simulator.html) |
 | Check that my connection works | [Serial tools](https://jschndlr.github.io/ezt-comms/tools.html) |
 | Find a register number | [Registers](https://jschndlr.github.io/ezt-comms/registers.html) |
@@ -22,7 +23,7 @@ The website is the easiest way to use this project. You do not need a GitHub acc
 
 ## Download the simulator
 
-The simulator acts like a controller, so your software has something to talk to.
+The simulator acts like a controller, so your software has something to talk to. It answers on serial ports and over Modbus TCP.
 
 - **[Download for Windows](https://github.com/jschndlr/ezt-comms/releases/latest/download/ezt-simulator-windows.exe)**
 - [Download for Mac](https://github.com/jschndlr/ezt-comms/releases/latest/download/ezt-simulator-mac)
@@ -34,11 +35,12 @@ Then follow the [simulator instructions](https://jschndlr.github.io/ezt-comms/si
 
 | Setting | Value |
 | --- | --- |
-| Protocol | Modbus RTU |
-| Speed | 9600 baud, 8 data bits, 1 stop bit |
+| Protocol | Modbus RTU on a serial port, or Modbus TCP over Ethernet |
+| Serial speed | 9600 baud, 8 data bits, 1 stop bit |
 | Parity | Even, unless changed on the controller |
 | Controller address | 1, unless changed on the controller |
-| Cable | RS-232 with a null-modem cable, or RS-485 |
+| Serial cable | RS-232 with a null-modem cable, or RS-485 |
+| Modbus TCP | Port 502. The unit ID is the controller address. Some controllers need a converter. |
 
 | Register | What it is |
 | --- | --- |

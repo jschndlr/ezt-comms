@@ -34,6 +34,11 @@ const bridge = `(function () {
       var frames = name === 'push' ? line.push(a.bytes) : line.flush();
       return JSON.stringify(frames.map(function (f) { return dev.handle(f); }).filter(function (r) { return r.response; }));
     }
+    if (name === 'split' || name === 'splitEnd') { // whole messages, not answered, for the bridge
+      var other = lines[a.line] || (lines[a.line] = new EZT.Assembler());
+      return JSON.stringify((name === 'split' ? other.push(a.bytes) : other.flush()).filter(EZT.crcOk));
+    }
+    if (name === 'tcp') return JSON.stringify(dev.handleTcp(a.bytes));
     if (name === 'close') { delete lines[a.line]; return 'null'; }
     if (name === 'tick') { dev.tick(a.seconds); return 'null'; }
     if (name === 'note') { dev.note(a.level, a.text); return 'null'; }

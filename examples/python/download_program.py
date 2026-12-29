@@ -3,14 +3,15 @@
     python download_program.py COM3
     python download_program.py COM3 --run
 
-Without a port it uses the desktop simulator.
+For Modbus TCP, use tcp:// and the IP address in place of COM3. Without a port it
+uses the desktop simulator.
 """
 import sys
 
 from ezt import EZT
 
 args = [a for a in sys.argv[1:] if a != "--run"]
-port = args[0] if args else "socket://127.0.0.1:5020"
+port = args[0] if args else "tcp://127.0.0.1:5502"
 
 CHAMBER_ON = 1 << 0  # chamber event 1
 HUMIDITY_ON = 1 << 1  # chamber event 2

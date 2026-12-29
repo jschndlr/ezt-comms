@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"time"
 
 	"go.bug.st/serial"
 )
@@ -15,11 +16,16 @@ import (
 type status struct {
 	Desktop bool     `json:"desktop"`
 	Version string   `json:"version"`
-	TCP     string   `json:"tcp"`
+	TCP     []string `json:"tcp"`
 	PTY     string   `json:"pty"`
 	Port    string   `json:"port"`
 	Parity  string   `json:"parity"`
 	Ports   []string `json:"ports"`
+	Bridge  struct {
+		Port   string  `json:"port"`
+		Parity string  `json:"parity"`
+		Routes []Route `json:"routes"`
+	} `json:"bridge"`
 }
 
 func listPorts() []string {
@@ -53,7 +59,7 @@ func localOnly(next http.Handler) http.Handler {
 	})
 }
 
-func panel(d *Device, s *SerialLine, base status) http.Handler {
+func panel(d *Device, s, bridgeLine *SerialLine, b *Bridge, base status) http.Handler {
 	mux := http.NewServeMux()
 	files, _ := fs.Sub(web, "web")
 	mux.Handle("GET /", http.FileServerFS(files))
@@ -75,7 +81,48 @@ func panel(d *Device, s *SerialLine, base status) http.Handler {
 		st := base
 		st.Ports = listPorts()
 		st.Port, st.Parity = s.status()
+		st.Bridge.Port, st.Bridge.Parity = bridgeLine.status()
+		st.Bridge.Routes = b.snapshot()
 		send(w, st)
+	})
+	tester := &Client{timeout: 2 * time.Second}
+	mux.HandleFunc("POST /api/exchange", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Host  string `json:"host"`
+			Port  int    `json:"port"`
+			Bytes []int  `json:"bytes"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil || req.Host == "" || len(req.Bytes) < 8 {
+			send(w, map[string]string{"error": "Enter the controller's IP address."})
+			return
+		}
+		msg, err := tester.exchange(net.JoinHostPort(req.Host, strconv.Itoa(req.Port)), toBytes(req.Bytes))
+		if err != nil {
+			send(w, map[string]string{"error": err.Error() + "."})
+			return
+		}
+		send(w, map[string]any{"bytes": toInts(msg)})
+	})
+	mux.HandleFunc("POST /api/bridge", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Port   string   `json:"port"`
+			Parity string   `json:"parity"`
+			Routes []*Route `json:"routes"`
+		}
+		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req)
+		if err == nil {
+			bridgeLine.close()
+			if req.Port != "" {
+				if err = b.setRoutes(req.Routes); err == nil {
+					err = bridgeLine.open(req.Port, req.Parity)
+				}
+			}
+		}
+		if err != nil {
+			send(w, map[string]string{"error": err.Error() + "."})
+			return
+		}
+		send(w, map[string]bool{"ok": true})
 	})
 	mux.HandleFunc("POST /api/action", func(w http.ResponseWriter, r *http.Request) {
 		var req struct {

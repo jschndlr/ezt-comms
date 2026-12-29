@@ -10,7 +10,7 @@
 <body>
 <main class="wrap">
   <h1>EZT-570S / EZT-580S simulator</h1>
-  <p class="lead">This program answers Modbus RTU messages like a controller. Point your software at one of the connections below.</p>
+  <p class="lead">This program answers like a controller, over a serial port (Modbus RTU) or a network (Modbus TCP). Point your software at one of the connections below.</p>
   <section class="panel">
     <h2>Connections</h2>
     <p id="fixed"></p>
@@ -23,9 +23,34 @@
     <p>To test on one computer, install a virtual COM port pair. Open one port of the pair here and the other in your software. The <a href="https://jschndlr.github.io/ezt-comms/simulator.html">website</a> explains the steps.</p>
   </section>
   <section class="panel"><h2>Simulated controller</h2><div id="panel"></div></section>
+  <section class="panel">
+    <h2>Test a real controller over Modbus TCP</h2>
+    <p>Use this to check a network connection before you run your own software. It starts out pointed at the simulator above.</p>
+    <div class="row">
+      <label class="field">IP address<input id="host" value="127.0.0.1" autocomplete="off"></label>
+      <label class="field">Port<input type="number" id="tport" min="1" max="65535" value="5502"></label>
+      <label class="field">Unit ID<input type="number" id="unit" min="0" max="255" value="1"></label>
+    </div>
+    <label class="check"><input type="checkbox" id="allow">Allow writes. I understand they change the chamber at this address.</label>
+    <div id="tester"></div>
+  </section>
+  <section class="panel">
+    <h2>Connect EZ-View to a Modbus TCP controller</h2>
+    <p>EZ-View and other serial-only software can reach a controller on the network through this bridge. Install a virtual COM port pair, open one port here, and choose the other port in EZ-View.</p>
+    <div class="row">
+      <label class="field">Serial port<select id="b-port"></select></label>
+      <label class="field">Parity<select id="b-parity"><option value="even">Even (EZ-View)</option><option value="odd">Odd</option><option value="none">None</option></select></label>
+    </div>
+    <div id="routes"></div>
+    <div class="row"><button type="button" id="b-add">Add a controller</button><button type="button" id="b-toggle" class="primary">Start bridge</button></div>
+    <p id="b-status" class="status" role="status"></p>
+    <ul id="b-routes"></ul>
+    <p>Everything EZ-View sends is passed on, including changes to set points and programs.</p>
+  </section>
 </main>
 <script src="shared/ezt-registers.js"></script>
 <script src="shared/ezt-core.js"></script>
+<script src="shared/rw-tool.js"></script>
 <script src="shared/sim-panel.js"></script>
 <script>
   'use strict';
@@ -39,17 +64,59 @@
   }
   const backend = { snapshot: (since) => api('state?since=' + since), action: (name, args) => api('action', { name, args }) };
   let open = '', known = null;
+  let bridging = false;
+  function addRoute(r) {
+    const field = (label, cls, value, extra) => {
+      const l = document.createElement('label'), i = document.createElement('input');
+      l.className = 'field'; i.className = cls; i.value = value; Object.assign(i, extra); l.append(label, i); return l;
+    };
+    const row = document.createElement('div'), x = document.createElement('button');
+    row.className = 'row route';
+    x.type = 'button'; x.className = 'small'; x.textContent = 'Remove'; x.onclick = () => { if ($('routes').children.length > 1) row.remove(); };
+    row.append(field('Address in EZ-View', 'r-address', r.address, { type: 'number', min: 1, max: 247 }), field('Controller IP address', 'r-host', r.host, { autocomplete: 'off', placeholder: '192.168.0.50' }),
+      field('Port', 'r-port', r.port, { type: 'number', min: 1, max: 65535 }), field('Unit ID', 'r-unit', r.unit, { type: 'number', min: 0, max: 255 }), x);
+    $('routes').append(row);
+  }
+  $('b-add').onclick = () => { const n = $('routes').children.length + 1; addRoute({ address: n, host: '', port: 502, unit: 1 }); };
+  $('b-toggle').onclick = async () => {
+    $('b-status').textContent = ''; $('b-status').className = 'status';
+    try {
+      const whole = (row, cls) => { const v = row.querySelector(cls).value; if (v === '' || !Number.isInteger(+v)) throw new Error('Fill in every address, port and unit ID with a whole number.'); return +v; };
+      const routes = bridging ? [] : [...$('routes').children].map((row) => ({ address: whole(row, '.r-address'), host: row.querySelector('.r-host').value, port: whole(row, '.r-port'), unit: whole(row, '.r-unit') }));
+      if (!bridging && !$('b-port').value) throw new Error('Choose a serial port first.');
+      await api('bridge', { port: bridging ? '' : $('b-port').value, parity: $('b-parity').value, routes });
+    } catch (e) { $('b-status').textContent = e.message; $('b-status').className = 'status bad'; }
+    connection();
+  };
+  function showBridge(b) {
+    if (bridging && !b.port) $('b-status').textContent = 'Bridge stopped.';
+    bridging = !!b.port;
+    if (!$('routes').children.length) (b.routes.length ? b.routes : [{ address: 1, host: '', port: 502, unit: 1 }]).forEach(addRoute);
+    $('b-toggle').textContent = bridging ? 'Stop bridge' : 'Start bridge';
+    $('b-add').disabled = $('b-port').disabled = $('b-parity').disabled = bridging;
+    $('routes').querySelectorAll('input, button').forEach((i) => { i.disabled = bridging; });
+    if (bridging) { $('b-status').textContent = 'Bridge running on ' + b.port + '.'; $('b-status').className = 'status ok'; }
+    $('b-routes').replaceChildren(...(bridging ? b.routes : []).map((r) => {
+      const li = document.createElement('li');
+      li.textContent = 'Address ' + r.address + ' to ' + r.host + ': ' + r.replies + ' replies, ' + r.missed + ' missed' + (r.error ? '. Last problem: ' + r.error + '.' : '.');
+      return li;
+    }));
+  }
   async function connection() {
     const c = await api('connection');
     open = c.port;
-    $('fixed').textContent = [c.tcp && 'TCP: ' + c.tcp + ' (Modbus RTU messages over TCP).', c.pty && 'Virtual serial port: ' + c.pty + ' (parity: none).'].filter(Boolean).join(' ');
+    $('fixed').textContent = [c.tcp && 'Modbus TCP: ' + c.tcp.join(' and ') + '.', c.pty && 'Virtual serial port: ' + c.pty + ' (parity: none).'].filter(Boolean).join(' ');
     const list = c.ports.join();
     if (known !== list) {
       known = list;
       const was = $('port').value;
       $('port').replaceChildren(...c.ports.map((p) => new Option(p, p)));
       $('port').value = c.port || (c.ports.includes(was) ? was : c.ports[0] || '');
+      const bWas = $('b-port').value;
+      $('b-port').replaceChildren(...c.ports.map((p) => new Option(p, p)));
+      $('b-port').value = c.bridge.port || (c.ports.includes(bWas) ? bWas : c.ports[0] || '');
     }
+    showBridge(c.bridge);
     $('port').disabled = $('parity').disabled = !!open;
     $('toggle').disabled = !open && !c.ports.length;
     $('toggle').textContent = open ? 'Close port' : 'Open port';
@@ -64,6 +131,25 @@
   };
   connection(); setInterval(() => connection().catch(() => {}), 3000);
   EZTPanel.mount($('panel'), backend);
+  let transaction = 0;
+  const tester = EZTReadWrite.mount($('tester'), {
+    prefix: 'test',
+    address: () => {
+      const u = Number($('unit').value);
+      if ($('unit').value === '' || !Number.isInteger(u) || u < 0 || u > 255) throw new Error('The unit ID must be 0 to 255.');
+      return u;
+    },
+    exchange: async (rtu) => {
+      transaction = transaction % 65535 + 1;
+      const sent = EZT.toTcp(rtu, transaction);
+      const r = await api('exchange', { host: $('host').value.trim(), port: +$('tport').value, bytes: sent });
+      return { sent, received: r.bytes, protocol: 'tcp' };
+    },
+  });
+  $('allow').onchange = () => tester.enable(true, $('allow').checked);
+  // A different address may be a real chamber, so ask again before writing.
+  $('host').oninput = $('tport').oninput = $('unit').oninput = () => { $('allow').checked = false; $('allow').onchange(); };
+  $('allow').onchange();
 </script>
 </body>
 </html>

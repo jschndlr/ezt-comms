@@ -16,7 +16,7 @@ Options:
 | `-port COM5` | Open a serial port at startup |
 | `-parity even` | `even`, `odd` or `none` |
 | `-address 1` | Controller address |
-| `-tcp 127.0.0.1:5020` | Where to accept RTU messages over TCP. Use `-tcp ""` to turn it off. |
+| `-tcp :502` | Answer Modbus TCP on this address only. `:502` lets other computers connect. `off` turns it off. By default it uses ports 502 and 5502 on this computer only. |
 | `-pty` | Create a virtual serial port (Mac and Linux) |
 | `-panel 127.0.0.1:5700` | Control panel address |
 | `-no-browser` | Do not open the control panel |

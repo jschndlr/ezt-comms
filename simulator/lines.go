@@ -24,55 +24,79 @@ var lineNumber atomic.Int64
 // deliver bytes in bursts, so this is longer.
 const quiet = 50 * time.Millisecond
 
-// serve answers requests on one connection until it closes. Reads must return
-// (0, nil) or a timeout error when the line is quiet.
-func serve(d *Device, conn io.ReadWriter) error {
+// answerer turns bytes from a line into replies. It gets no bytes when the line
+// has gone quiet after some.
+type answerer func(line int64, data []byte) ([]reply, error)
+
+func (d *Device) answer(line int64, data []byte) (out []reply, err error) {
+	name := "push"
+	if len(data) == 0 {
+		name = "flush"
+	}
+	err = d.do(name, map[string]any{"line": line, "bytes": toInts(data)}, &out)
+	return
+}
+
+// serve answers requests on one serial line until it closes. Reads must return
+// (0, nil) when the line is quiet.
+func serve(d *Device, conn io.ReadWriter, answer answerer) error {
 	line := lineNumber.Add(1)
 	defer d.do("close", map[string]any{"line": line}, nil)
 	buf := make([]byte, 512)
 	pending := false
 	for {
 		n, err := conn.Read(buf)
-		var ne net.Error
-		if err != nil && !(errors.As(err, &ne) && ne.Timeout()) {
+		if err != nil {
 			return err
 		}
-		var replies []reply
-		if n > 0 {
-			pending = true
-			bytes := make([]int, n)
-			for i, b := range buf[:n] {
-				bytes[i] = int(b)
-			}
-			err = d.do("push", map[string]any{"line": line, "bytes": bytes}, &replies)
-		} else if pending {
-			pending = false
-			err = d.do("flush", map[string]any{"line": line}, &replies)
-		} else {
+		if n == 0 && !pending {
 			continue
 		}
+		pending = n > 0
+		replies, err := answer(line, buf[:n])
 		if err != nil {
 			return err
 		}
 		for _, r := range replies {
 			// 5 ms covers the 3.5 character gap between messages at 9600 baud.
 			time.Sleep(5*time.Millisecond + time.Duration(r.Delay)*time.Millisecond)
-			out := make([]byte, len(r.Response))
-			for i, b := range r.Response {
-				out[i] = byte(b)
-			}
-			if _, err := conn.Write(out); err != nil {
+			if _, err := conn.Write(toBytes(r.Response)); err != nil {
 				return err
 			}
 		}
 	}
 }
 
-type tcpLine struct{ net.Conn }
+func toInts(b []byte) []int {
+	out := make([]int, len(b))
+	for i, v := range b {
+		out[i] = int(v)
+	}
+	return out
+}
 
-func (c tcpLine) Read(p []byte) (int, error) {
-	_ = c.SetReadDeadline(time.Now().Add(quiet))
-	return c.Conn.Read(p)
+func toBytes(v []int) []byte {
+	out := make([]byte, len(v))
+	for i, n := range v {
+		out[i] = byte(n)
+	}
+	return out
+}
+
+// readTCPMessage reads one Modbus TCP message: a 6-byte header that ends in
+// the length of the rest.
+func readTCPMessage(r io.Reader) ([]byte, error) {
+	msg := make([]byte, 6, 260)
+	if _, err := io.ReadFull(r, msg); err != nil {
+		return nil, err
+	}
+	n := int(msg[4])<<8 | int(msg[5])
+	if msg[2] != 0 || msg[3] != 0 || n < 2 || n > 254 {
+		return nil, errors.New("not a Modbus TCP message")
+	}
+	msg = msg[:6+n]
+	_, err := io.ReadFull(r, msg[6:])
+	return msg, err
 }
 
 func serveTCP(d *Device, l net.Listener) {
@@ -81,17 +105,104 @@ func serveTCP(d *Device, l net.Listener) {
 		if err != nil {
 			return
 		}
-		d.note("info", "Program connected over TCP from "+c.RemoteAddr().String()+".")
+		from := c.RemoteAddr().String()
+		d.note("info", "Modbus TCP connection from "+from+".")
 		go func() {
 			defer c.Close()
-			_ = serve(d, tcpLine{c})
-			d.note("info", "TCP connection from "+c.RemoteAddr().String()+" closed.")
+			for {
+				msg, err := readTCPMessage(c)
+				if err != nil {
+					if errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) {
+						d.note("info", "Modbus TCP connection from "+from+" closed.")
+					} else {
+						d.note("warn", "Modbus TCP connection from "+from+" closed: "+err.Error()+".")
+					}
+					return
+				}
+				var r reply
+				if err := d.do("tcp", map[string]any{"bytes": toInts(msg)}, &r); err != nil {
+					d.note("warn", err.Error())
+					return
+				}
+				if r.Response == nil {
+					continue
+				}
+				time.Sleep(time.Duration(r.Delay) * time.Millisecond)
+				if _, err := c.Write(toBytes(r.Response)); err != nil {
+					return
+				}
+			}
 		}()
 	}
 }
 
-// SerialLine is the one serial port the simulator may hold open.
+// Client talks to a real controller over Modbus TCP. It keeps one connection
+// open and sends one request at a time.
+type Client struct {
+	mu      sync.Mutex
+	addr    string
+	conn    net.Conn
+	timeout time.Duration
+}
+
+func (t *Client) exchange(addr string, request []byte) ([]byte, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.conn != nil && t.addr != addr {
+		t.drop()
+	}
+	reused := t.conn != nil
+	for {
+		if t.conn == nil {
+			c, err := net.DialTimeout("tcp", addr, t.timeout)
+			if err != nil {
+				return nil, fmt.Errorf("could not connect to %s: %w", addr, err)
+			}
+			t.conn, t.addr = c, addr
+		}
+		_ = t.conn.SetDeadline(time.Now().Add(t.timeout))
+		_, err := t.conn.Write(request)
+		var msg []byte
+		if err == nil {
+			msg, err = readTCPMessage(t.conn)
+		}
+		if err == nil && (msg[0] != request[0] || msg[1] != request[1]) {
+			err = errors.New("the reply was for a different request")
+		}
+		if err == nil {
+			return msg, nil
+		}
+		t.drop()
+		var ne net.Error
+		if errors.As(err, &ne) && ne.Timeout() {
+			return nil, fmt.Errorf("connected, but no reply within %v. Check the unit ID", t.timeout)
+		}
+		// The controller may have closed an idle connection. Only a read is
+		// safe to repeat: a write might already have been carried out.
+		if reused && request[7] == 3 {
+			reused = false
+			continue
+		}
+		return nil, err
+	}
+}
+
+func (t *Client) close() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.drop()
+}
+
+func (t *Client) drop() {
+	if t.conn != nil {
+		_ = t.conn.Close()
+		t.conn = nil
+	}
+}
+
+// SerialLine is a serial port that the simulator or the bridge answers on.
 type SerialLine struct {
+	answer answerer
 	mu     sync.Mutex
 	dev    *Device
 	port   serial.Port
@@ -134,7 +245,7 @@ func (s *SerialLine) open(name, parity string) error {
 	s.mu.Unlock()
 	s.dev.note("info", fmt.Sprintf("Listening on %s: 9600 baud, 8 data bits, %s parity, 1 stop bit.", name, parity))
 	go func() {
-		err := serve(s.dev, port)
+		err := serve(s.dev, port, s.answer)
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if s.port == port { // not closed on purpose

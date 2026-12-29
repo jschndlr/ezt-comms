@@ -12,7 +12,7 @@
 <noscript><p class="wrap">This site needs JavaScript for its menu, simulator and tools.</p></noscript>
 <main id="main" class="wrap">
 <h1>Simulator</h1>
-<p class="lead">A simulated controller that answers Modbus RTU messages, so you can write and test your software without a chamber.</p>
+<p class="lead">A simulated controller that answers Modbus RTU and Modbus TCP, so you can write and test your software without a chamber.</p>
 
 <h2>Connect your own software</h2>
 <p>Download the simulator, start it, and leave its window open. A control panel opens in your browser.</p>
@@ -26,9 +26,14 @@
 <tr><th>One Windows computer</th><td>Install a virtual COM port driver such as <a href="https://com0com.sourceforge.net/">com0com</a> and create a pair, for example COM10 and COM11. Open COM10 in the simulator's control panel and COM11 in your software.</td></tr>
 <tr><th>One Mac or Linux computer</th><td>Start the simulator with <code>-pty</code>. It creates a virtual serial port and shows its name. Use that name in your software with parity set to none.</td></tr>
 <tr><th>Two computers, or two USB adapters</th><td>Join two RS-232 adapters with a null-modem cable. Open one in the simulator and the other in your software. This also tests your real serial hardware.</td></tr>
-<tr><th>Software that can use TCP</th><td>Connect to <code>127.0.0.1</code> port <code>5020</code> and send the same RTU messages, CRC included. This is a simulator feature for testing. It is not Modbus TCP, and the real controller's Modbus link is serial only.</td></tr>
+<tr><th>Software that uses Modbus TCP</th><td>Connect to <code>127.0.0.1</code>, port 502, unit ID 1. On a Mac or Linux computer, port 502 may not be allowed, so use 5502. To let other computers connect, start the simulator with <code>-tcp :502</code>.</td></tr>
 </tbody></table></div>
-<p>Use 9600 baud, 8 data bits, even parity and 1 stop bit, just as with the real controller. When your software works here, change the port name and connect the chamber.</p>
+<p>On a serial port, use 9600 baud, 8 data bits, even parity and 1 stop bit, just as with the real controller. When your software works here, change the port name or IP address and connect the chamber.</p>
+<h3>Also in the download</h3>
+<ul>
+<li>A tool that reads and writes registers on a real controller over Modbus TCP.</li>
+<li>A bridge that connects <a href="modbus-tcp.html#ezview">EZ-View to a Modbus TCP controller</a>.</li>
+</ul>
 
 <h2>Try it in this page</h2>
 <p>This simulated controller runs in your browser and behaves the same as the download. In Chrome or Edge it can also answer on one of your serial ports.</p>
@@ -61,6 +66,7 @@
 </main>
 <script src="assets/ezt-registers.js"></script>
 <script src="assets/ezt-core.js"></script>
+<script src="assets/rw-tool.js"></script>
 <script src="assets/site.js"></script>
 <script src="assets/webserial.js"></script>
 <script src="assets/sim-panel.js"></script>

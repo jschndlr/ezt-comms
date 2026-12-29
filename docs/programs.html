@@ -48,7 +48,7 @@
 <h2>Build the messages</h2>
 <p>Fill in a simple loop 1 program to see the exact bytes for every write. The controller address is 1 and chamber event 1 (chamber on) is set in every step.</p>
 <div class="panel">
-<div class="row"><label class="field">Program name<input id="name" maxlength="10" value="Cycle 1"></label></div>
+<div class="row"><label class="field">Program name<input id="name" maxlength="10" value="Cycle 1"></label><label class="field">Protocol<select id="proto"><option value="rtu">Modbus RTU (serial)</option><option value="tcp">Modbus TCP</option></select></label></div>
 <div id="steps"></div>
 <div class="row"><button type="button" id="add">Add step</button></div>
 <p id="err" class="status bad" role="alert"></p>
@@ -59,6 +59,7 @@
 </main>
 <script src="assets/ezt-registers.js"></script>
 <script src="assets/ezt-core.js"></script>
+<script src="assets/rw-tool.js"></script>
 <script src="assets/site.js"></script>
 <script>
 (function () {
@@ -86,11 +87,11 @@
         recs.push([Math.floor(m / 60), (m % 60) << 8, 1, 0, 0, 0, 0, 0, 0, 0, Math.round(sp * 10), 0, 0, 0, 0]);
       });
       recs.forEach(function (r, i) {
-        $('out').append(el('p', { class: 'dir', text: i ? 'Step ' + i : 'Header' }), el('pre', { text: EZT.hex(EZT.writeManyRequest(1, 200 + 15 * i, r)) }));
+        $('out').append(el('p', { class: 'dir', text: i ? 'Step ' + i : 'Header' }), el('pre', { text: EZT.hex($('proto').value === 'tcp' ? EZT.toTcp(EZT.writeManyRequest(1, 200 + 15 * i, r), i + 1) : EZT.writeManyRequest(1, 200 + 15 * i, r)) }));
       });
     } catch (e) { $('err').textContent = e.message; }
   }
-  $('name').oninput = build;
+  $('name').oninput = $('proto').onchange = build;
   $('add').onclick = function () { steps.push({ min: 30, sp: 23 }); draw(); };
   draw();
 })();

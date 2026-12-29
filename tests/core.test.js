@@ -160,6 +160,19 @@ test('faults', () => {
   assert.strictEqual(r.send(EZT.readRequest(1, 61, 1)), null);
 });
 
+test('Modbus TCP carries the same requests', () => {
+  const r = rig(), req = EZT.toTcp(EZT.readRequest(1, 61, 1), 0x1234);
+  assert.strictEqual(EZT.hex(req), '12 34 00 00 00 06 01 03 00 3D 00 01');
+  const resp = r.dev.handleTcp(req).response;
+  assert.strictEqual(EZT.hex(resp), '12 34 00 00 00 05 01 03 02 00 E6');
+  assert.strictEqual(EZT.describe(resp, { kind: 'response', request: req, protocol: 'tcp' }).values[0].text, '23.0');
+  assert.strictEqual(EZT.hex(r.dev.handleTcp(EZT.toTcp(EZT.writeRequest(1, 61, 1), 1)).response), '00 01 00 00 00 03 01 86 02');
+  assert.strictEqual(r.dev.handleTcp(EZT.toTcp(EZT.readRequest(2, 61, 1), 1)).response, null);
+  assert.strictEqual(r.dev.handleTcp(req.slice(0, 11)).response, null);
+  r.dev.action('faults', { mode: 'badcrc', every: 1, delay: 0 });
+  assert.strictEqual(EZT.hex(r.dev.handleTcp(req).response), EZT.hex(resp));
+});
+
 test('assembler joins split messages and splits joined ones', () => {
   const a = new EZT.Assembler(), one = EZT.readRequest(1, 61, 1), many = EZT.writeManyRequest(1, 200, header(1));
   assert.deepStrictEqual(a.push(one.slice(0, 3)), []);

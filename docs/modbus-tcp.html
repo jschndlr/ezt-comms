@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modbus TCP: EZT-570S and EZT-580S</title>
+<meta name="description" content="Use Modbus TCP over Ethernet with an EZT-570S or EZT-580S, and connect EZ-View over the network.">
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<noscript><p class="wrap">This site needs JavaScript for its menu, simulator and tools.</p></noscript>
+<main id="main" class="wrap">
+<h1>Modbus TCP over Ethernet</h1>
+<p class="lead">Modbus TCP uses the same registers and the same rules as the serial port. Only the connection and the start and end of each message change.</p>
+
+<h2>Check what your controller has</h2>
+<p>Open the device settings menu on the touch screen, choose <strong>Comms</strong>, and look for a Modbus TCP setting.</p>
+<div class="scroll"><table><thead><tr><th>What you find</th><th>What to do</th></tr></thead><tbody>
+<tr><th>A Modbus TCP setting</th><td>Turn it on and connect the Ethernet port to your network. The controller gets its IP address from the network and shows it on the Comms screen.</td></tr>
+<tr><th>No Modbus TCP setting</th><td>Connect a serial-to-Ethernet converter to the RS-485 port. It must translate Modbus TCP to Modbus RTU, not only pass bytes through. CSZ's <a href="https://www.cszindustrial.com/portals/1/pdf/EZView_Network_Communications_Guide_RevE.pdf">EZ-View network guide</a> uses the Future Design Controls PC-E. Set its serial side to 9600 baud, 8 data bits, even parity, 1 stop bit.</td></tr>
+</tbody></table></div>
+<div class="note"><p>The CSZ EZT-570S communication manual, Rev C, describes only the serial connection. The settings below follow the Modbus TCP standard and CSZ's manual for the related EZT-570L. Test them on your controller first.</p></div>
+
+<h2>Settings</h2>
+<div class="scroll"><table><tbody>
+<tr><th>Address</th><td>The controller's or converter's IP address</td></tr>
+<tr><th>Port</th><td>502</td></tr>
+<tr><th>Unit ID</th><td>The controller address on the Comms screen, normally 1</td></tr>
+<tr><th>Functions</th><td>03 to read, 06 to write one register, 10 hex to send programs</td></tr>
+<tr><th>Registers</th><td>The same as serial. <a href="registers.html">See the list</a>.</td></tr>
+</tbody></table></div>
+<p>Baud rate and parity do not apply. Ask your network administrator for a fixed or reserved IP address, so that it does not change.</p>
+
+<h2>What changes in a message</h2>
+<p>Modbus TCP adds a 6-byte header and drops the CRC. The controller copies the transaction number into its reply, so you can match the two.</p>
+<div class="panel" id="demo"></div>
+
+<h2>Test the connection</h2>
+<ol>
+<li>Connect the computer to the same network as the controller.</li>
+<li><a href="simulator.html">Download the simulator</a> and start it.</li>
+<li>In "Test a real controller over Modbus TCP", enter the IP address, port 502 and the unit ID.</li>
+<li>Read register 61. It should match the temperature on the touch screen.</li>
+</ol>
+<p>If it cannot connect, check the IP address, the cable and any firewall. If it connects but gets no reply, check the unit ID.</p>
+
+<h2>Keep it safe</h2>
+<p>Modbus TCP has no password. Anyone who can reach the controller can change it. Keep it on a trusted network and never open port 502 to the internet.</p>
+
+<h2 id="ezview">Connect EZ-View over Ethernet</h2>
+<p>EZ-View only talks to serial ports. The bridge in the simulator download gives it a serial port to talk to, and passes every message to the controller over Modbus TCP.</p>
+<ol>
+<li>Install a virtual COM port driver such as <a href="https://com0com.sourceforge.net/">com0com</a> and create a pair, for example COM10 and COM11.</li>
+<li>Start the <a href="simulator.html">simulator download</a> and find "Connect EZ-View to a Modbus TCP controller".</li>
+<li>Choose COM10. For each controller, enter the address EZ-View uses for it, its IP address, port and unit ID. Then select <strong>Start bridge</strong>.</li>
+<li>In EZ-View, choose COM11 as the serial port and set up the same addresses.</li>
+</ol>
+<p>Controllers on different IP addresses can all have unit ID 1. Only the EZ-View addresses must be different. Leave the bridge running while you use EZ-View.</p>
+<p>The bridge has been tested with the simulator but not yet with EZ-View. If EZ-View reports missed replies, raise its scan rate setting so it asks less often.</p>
+</main>
+<script src="assets/ezt-registers.js"></script>
+<script src="assets/ezt-core.js"></script>
+<script src="assets/rw-tool.js"></script>
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  var S = EZTSite, req = EZT.readRequest(1, 61, 1), tcp = EZT.toTcp(req, 1);
+  var resp = EZT.seal([1, 3, 2, 0, 0xEC]);
+  document.getElementById('demo').append(
+    S.el('p', { class: 'dir', text: 'Modbus RTU request' }), S.frame(req),
+    S.el('p', { class: 'dir', text: 'The same request in Modbus TCP' }), S.frame(tcp, { protocol: 'tcp' }),
+    S.el('p', { class: 'dir', text: 'Modbus TCP reply' }), S.frame(EZT.toTcp(resp, 1), { protocol: 'tcp', kind: 'response', request: tcp }));
+})();
+</script>
+</body>
+</html>

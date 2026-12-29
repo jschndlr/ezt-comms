@@ -7,15 +7,18 @@ public class EztException : Exception
     public EztException(string message) : base(message) { }
 }
 
-/// <summary>Talks to an EZT-570S or EZT-580S controller over Modbus RTU.</summary>
+/// <summary>Talks to an EZT-570S or EZT-580S controller over Modbus RTU or Modbus TCP.</summary>
 public sealed class Ezt : IDisposable
 {
     private readonly byte _address;
     private readonly Stream _stream;
     private readonly IDisposable _owner;
     private readonly Action _clearInput;
+    private readonly bool _tcp;
+    private ushort _transaction;
 
-    /// <param name="port">"COM3" for a controller, or "tcp:127.0.0.1:5020" for the desktop simulator.</param>
+    /// <param name="port">"COM3" for a serial port, "tcp:192.168.0.50" for Modbus TCP, or "tcp:127.0.0.1:5502" for the desktop simulator.</param>
+    /// <param name="address">Controller address. In Modbus TCP it is sent as the unit ID.</param>
     /// <param name="parity">Must match the controller's Comms screen. Even is the default.</param>
     public Ezt(string port, byte address = 1, Parity parity = Parity.Even)
     {
@@ -23,7 +26,8 @@ public sealed class Ezt : IDisposable
         if (port.StartsWith("tcp:"))
         {
             var parts = port.Split(':');
-            var client = new TcpClient(parts[1], int.Parse(parts[2])) { ReceiveTimeout = 1000 };
+            _tcp = true;
+            var client = new TcpClient(parts[1], parts.Length > 2 ? int.Parse(parts[2]) : 502) { ReceiveTimeout = 1000 };
             _owner = client;
             _stream = client.GetStream();
             _clearInput = () => { while (client.Available > 0) _stream.ReadByte(); };
@@ -66,11 +70,7 @@ public sealed class Ezt : IDisposable
     {
         Thread.Sleep(50); // gap between messages
         _clearInput();
-        _stream.Write(AddCrc(body));
-        var head = Take(3);
-        var size = (head[1] & 0x80) != 0 ? 5 : head[1] == 3 ? 5 + head[2] : 8;
-        var reply = head.Concat(Take(size - 3)).ToArray();
-        if (!AddCrc(reply[..^2]).SequenceEqual(reply)) throw new EztException("The reply was damaged (wrong CRC).");
+        var reply = _tcp ? ExchangeTcp(body) : ExchangeSerial(body);
         if (reply[0] != _address || (reply[1] & 0x7F) != body[1]) throw new EztException("The reply was for a different request.");
         if ((reply[1] & 0x80) != 0)
             throw new EztException(reply[2] switch
@@ -78,8 +78,32 @@ public sealed class Ezt : IDisposable
                 1 => "Refused: illegal command.",
                 2 => "Refused: illegal data address.",
                 3 => "Refused: illegal data value.",
+                10 or 11 => "The gateway could not reach the controller.",
                 _ => $"Refused: code {reply[2]}."
             });
+        return reply;
+    }
+
+    // Modbus RTU: a CRC at the end.
+    private byte[] ExchangeSerial(byte[] body)
+    {
+        _stream.Write(AddCrc(body));
+        var head = Take(3);
+        var size = (head[1] & 0x80) != 0 ? 5 : head[1] == 3 ? 5 + head[2] : 8;
+        var reply = head.Concat(Take(size - 3)).ToArray();
+        if (!AddCrc(reply[..^2]).SequenceEqual(reply)) throw new EztException("The reply was damaged (wrong CRC).");
+        return reply;
+    }
+
+    // Modbus TCP: a 6-byte header in front, and no CRC.
+    private byte[] ExchangeTcp(byte[] body)
+    {
+        _transaction++;
+        var header = new byte[] { High(_transaction), Low(_transaction), 0, 0, 0, Low(body.Length) };
+        _stream.Write(header.Concat(body).ToArray());
+        var head = Take(6);
+        var reply = Take(head[4] << 8 | head[5]);
+        if (head[0] != header[0] || head[1] != header[1] || reply.Length < 3) throw new EztException("The reply was for a different request.");
         return reply;
     }
 

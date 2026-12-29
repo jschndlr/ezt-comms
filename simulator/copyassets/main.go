@@ -9,7 +9,7 @@ import (
 )
 
 func main() {
-	for _, name := range []string{"ezt-registers.js", "ezt-core.js", "sim-panel.js", "site.css"} {
+	for _, name := range []string{"ezt-registers.js", "ezt-core.js", "rw-tool.js", "sim-panel.js", "site.css"} {
 		data, err := os.ReadFile(filepath.Join("..", "docs", "assets", name))
 		if err != nil {
 			log.Fatal(err)

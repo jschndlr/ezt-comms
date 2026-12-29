@@ -4,6 +4,8 @@
 """
 import json
 import os
+import select
+import struct
 import subprocess
 import sys
 import time
@@ -11,16 +13,20 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "examples", "python"))
-from ezt import EZT, EZTError  # noqa: E402
+from ezt import EZT, EZTError, crc16  # noqa: E402
 
-PORT = "socket://127.0.0.1:5020"
+PORT = "tcp://127.0.0.1:5502"
+
+
+def post(path, **body):
+    body = json.dumps(body).encode()
+    request = urllib.request.Request("http://127.0.0.1:5700/api/" + path, body, {"Content-Type": "application/json"})
+    answer = json.load(urllib.request.urlopen(request))
+    assert answer.get("ok"), answer
 
 
 def action(name, **args):
-    body = json.dumps({"name": name, "args": args}).encode()
-    request = urllib.request.Request("http://127.0.0.1:5700/api/action", body, {"Content-Type": "application/json"})
-    answer = json.load(urllib.request.urlopen(request))
-    assert answer.get("ok"), answer
+    post("action", name=name, args=args)
 
 
 def refused(call, text):
@@ -59,6 +65,25 @@ try:
     for port in filter(None, [PORT, virtual]):
         check(port)
         print("Passed on", port)
+    if virtual:  # Mac and Linux: a serial client through the bridge to Modbus TCP
+        import pty
+        import tty
+
+        master, slave = pty.openpty()
+        tty.setraw(slave)
+        post("bridge", port=os.ttyname(slave), parity="none", routes=[{"address": 7, "host": "127.0.0.1", "port": 5502, "unit": 1}])
+        client = os.fdopen(master, "r+b", buffering=0)
+        for request, size in ((struct.pack(">BBHH", 7, 3, 60, 2), 9), (struct.pack(">BBHH", 7, 6, 60, 250), 8)):
+            client.write(request + crc16(request))
+            reply = b""
+            while len(reply) < size:
+                assert select.select([master], [], [], 3)[0], "no reply through the bridge"
+                reply += client.read(64)
+            assert reply[0] == 7 and crc16(reply[:-2]) == reply[-2:], reply
+        with EZT(PORT) as chamber:
+            assert chamber.read_value(60) == 25.0
+        post("bridge", port="")
+        print("Passed through the bridge")
     scripts = os.path.join(ROOT, "examples", "python")
     for script in (["read_temperature.py"], ["set_temperature.py", "30"], ["download_program.py", PORT, "--run"]):
         subprocess.run([sys.executable] + script, cwd=scripts, check=True)

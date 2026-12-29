@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EZT-570S and EZT-580S communications</title>
-<meta name="description" content="Tools, a simulator, examples and instructions for communicating with CSZ EZT-570S and EZT-580S controllers over Modbus RTU.">
+<meta name="description" content="Tools, a simulator, examples and instructions for communicating with CSZ EZT-570S and EZT-580S controllers over Modbus RTU and Modbus TCP.">
 <link rel="icon" href="assets/icon.svg">
 <link rel="stylesheet" href="assets/site.css">
 </head>
@@ -28,6 +28,7 @@
 <h2>What do you want to do?</h2>
 <ul class="paths">
 <li><a href="connect.html">Connect to a controller</a><span>Cables, settings and a first test, step by step.</span></li>
+<li><a href="modbus-tcp.html">Use Ethernet</a><span>Modbus TCP settings and messages, and a way to connect EZ-View over the network.</span></li>
 <li><a href="simulator.html">Test without a controller</a><span>A simulated EZT your own software can talk to, in the browser or as a download.</span></li>
 <li><a href="tools.html">Check a connection</a><span>Read and write registers from your browser, and decode Modbus messages.</span></li>
 <li><a href="registers.html">Look up a register</a><span>Search all the addresses, units and bit meanings.</span></li>
@@ -39,12 +40,13 @@
 <section>
 <h2>Communication settings</h2>
 <div class="scroll"><table><tbody>
-<tr><th>Protocol</th><td>Modbus RTU</td></tr>
+<tr><th>Protocol</th><td>Modbus RTU on a serial port</td></tr>
 <tr><th>Baud rate</th><td>9600 (fixed)</td></tr>
 <tr><th>Data bits, stop bits</th><td>8 data bits, 1 stop bit (fixed)</td></tr>
 <tr><th>Parity</th><td>Even by default. Odd and none can be selected.</td></tr>
 <tr><th>Controller address</th><td>1 by default</td></tr>
 <tr><th>Connection</th><td>RS-232 with a null-modem cable, or RS-485. Only one can be active at a time.</td></tr>
+<tr><th>Over Ethernet</th><td><a href="modbus-tcp.html">Modbus TCP</a>, port 502, built in or through a converter</td></tr>
 </tbody></table></div>
 </section>
 <section>
@@ -64,6 +66,7 @@
 </main>
 <script src="assets/ezt-registers.js"></script>
 <script src="assets/ezt-core.js"></script>
+<script src="assets/rw-tool.js"></script>
 <script src="assets/site.js"></script>
 <script>
 (function () {
