@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Example code: EZT-570S and EZT-580S</title>
+<meta name="description" content="Python, C# and C examples for reading and controlling an EZT-570S or EZT-580S over Modbus RTU.">
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<noscript><p class="wrap">This site needs JavaScript for its menu, simulator and tools.</p></noscript>
+<main id="main" class="wrap">
+<h1>Examples</h1>
+<p class="lead">Each example works with the <a href="simulator.html">downloaded simulator</a> and with a real controller. Only the port name changes.</p>
+<p><a class="button" href="https://github.com/jschndlr/ezt-comms/archive/refs/heads/main.zip">Download all examples (ZIP)</a></p>
+<p>The ZIP holds this whole site. Look in its <code>examples</code> folder.</p>
+
+<h2 id="python">Python</h2>
+<p>Install the serial library once, then put the scripts in the same folder as <code>ezt.py</code>.</p>
+<pre><code>pip install pyserial</code></pre>
+<h3>Read the temperature</h3>
+<pre><code>&quot;&quot;&quot;Read loop 1 (normally temperature) once.
+
+    python read_temperature.py COM3
+    python read_temperature.py socket://127.0.0.1:5020     (desktop simulator)
+&quot;&quot;&quot;
+import sys
+
+from ezt import EZT
+
+port = sys.argv[1] if len(sys.argv) &gt; 1 else &quot;socket://127.0.0.1:5020&quot;
+
+with EZT(port) as chamber:
+    print(&quot;Set point:    &quot;, chamber.read_value(60))
+    print(&quot;Process value:&quot;, chamber.read_value(61))</code></pre>
+<h3>Change the set point</h3>
+<pre><code>&quot;&quot;&quot;Turn the chamber on and change the loop 1 set point.
+
+    python set_temperature.py 40.0 COM3
+
+Without a port it uses the desktop simulator.
+&quot;&quot;&quot;
+import sys
+
+from ezt import EZT
+
+target = float(sys.argv[1])
+port = sys.argv[2] if len(sys.argv) &gt; 2 else &quot;socket://127.0.0.1:5020&quot;
+
+with EZT(port) as chamber:
+    high = chamber.read_value(64)
+    low = chamber.read_value(65)
+    if not low &lt;= target &lt;= high:
+        sys.exit(&quot;The set point must be between %.1f and %.1f.&quot; % (low, high))
+    chamber.write_value(60, target)
+    chamber.set_bit(22, 0, True)  # chamber event 1 = chamber on
+    print(&quot;Set point is now&quot;, chamber.read_value(60))</code></pre>
+<h3>Log to a spreadsheet file</h3>
+<pre><code>&quot;&quot;&quot;Log loops 1 and 2 to a CSV file until you press Ctrl+C.
+
+    python log_to_csv.py chamber.csv COM3
+
+Without a port it uses the desktop simulator.
+&quot;&quot;&quot;
+import csv
+import sys
+import time
+from datetime import datetime
+
+from ezt import EZT, EZTError
+
+filename = sys.argv[1] if len(sys.argv) &gt; 1 else &quot;chamber.csv&quot;
+port = sys.argv[2] if len(sys.argv) &gt; 2 else &quot;socket://127.0.0.1:5020&quot;
+
+
+def tenths(raw):
+    return (raw - 65536 if raw &gt; 32767 else raw) / 10
+
+
+with EZT(port) as chamber, open(filename, &quot;a&quot;, newline=&quot;&quot;) as file:
+    writer = csv.writer(file)
+    if file.tell() == 0:
+        writer.writerow([&quot;time&quot;, &quot;loop 1 SP&quot;, &quot;loop 1 PV&quot;, &quot;loop 2 SP&quot;, &quot;loop 2 PV&quot;])
+    print(&quot;Logging to&quot;, filename, &quot;- press Ctrl+C to stop.&quot;)
+    try:
+        while True:
+            try:
+                # One read of 14 registers is faster than four separate reads.
+                block = chamber.read(60, 14)
+                row = [tenths(block[i]) for i in (0, 1, 12, 13)]
+                writer.writerow([datetime.now().isoformat(timespec=&quot;seconds&quot;)] + row)
+                file.flush()
+                print(*row, sep=&quot;\t&quot;)
+            except EZTError as error:
+                print(&quot;Missed a reading:&quot;, error)
+            time.sleep(5)
+    except KeyboardInterrupt:
+        pass</code></pre>
+<h3>Send and run a program</h3>
+<pre><code>&quot;&quot;&quot;Build a ramp/soak program, send it to the controller and, if asked, run it.
+
+    python download_program.py COM3
+    python download_program.py COM3 --run
+
+Without a port it uses the desktop simulator.
+&quot;&quot;&quot;
+import sys
+
+from ezt import EZT
+
+args = [a for a in sys.argv[1:] if a != &quot;--run&quot;]
+port = args[0] if args else &quot;socket://127.0.0.1:5020&quot;
+
+CHAMBER_ON = 1 &lt;&lt; 0  # chamber event 1
+HUMIDITY_ON = 1 &lt;&lt; 1  # chamber event 2
+
+
+def header(name, steps, soak_bands=(0, 0, 0, 0, 0)):
+    text = name[:10].ljust(10).encode(&quot;ascii&quot;)
+    # Two characters per register, first character in the low byte.
+    packed = [text[i] | text[i + 1] &lt;&lt; 8 for i in range(0, 10, 2)]
+    return [0, 0, 0, 0] + packed + [steps] + [round(b * 10) for b in soak_bands]
+
+
+def step(hours, minutes, seconds, set_points, events=CHAMBER_ON, customer_events=0,
+         soak_loops=0, jump_to=0, cycles=0):
+    &quot;&quot;&quot;set_points holds up to five values, one per loop.&quot;&quot;&quot;
+    points = list(set_points) + [0] * (5 - len(set_points))
+    return [
+        hours,
+        minutes &lt;&lt; 8 | seconds,
+        events,
+        customer_events,
+        soak_loops,  # bits 0-4: guaranteed soak for loops 1-5
+        0,  # wait for loop
+        0,  # wait for monitor
+        0,  # wait-for set point
+        jump_to,
+        cycles,
+    ] + [round(p * 10) for p in points]
+
+
+steps = [
+    step(0, 30, 0, [85.0]),  # ramp to 85.0 over 30 minutes
+    step(1, 0, 0, [85.0], soak_loops=1),  # hold for 1 hour, within the soak band
+    step(0, 45, 0, [-40.0]),  # ramp to -40.0 over 45 minutes
+    step(1, 0, 0, [-40.0], soak_loops=1, jump_to=1, cycles=4),  # then repeat 4 times
+    step(0, 30, 0, [23.0]),  # back to room temperature
+]
+program = [header(&quot;Cycle 1&quot;, len(steps), soak_bands=(2.0, 0, 0, 0, 0))] + steps
+
+with EZT(port) as chamber:
+    print(&quot;Sending&quot;, len(steps), &quot;steps...&quot;)
+    chamber.download_program(program)
+    print(&quot;Program loaded.&quot;)
+    if &quot;--run&quot; in sys.argv:
+        chamber.write(37, 1)  # start at step 1
+        chamber.write(24, 4)  # run
+        print(&quot;Running step&quot;, chamber.read(38)[0])</code></pre>
+<details><summary>ezt.py, the file the other scripts use</summary>
+<pre><code>&quot;&quot;&quot;Talk to an EZT-570S or EZT-580S controller over Modbus RTU.
+
+Needs Python 3.8 or later and pyserial:  pip install pyserial
+
+    from ezt import EZT
+
+    with EZT(&quot;COM3&quot;) as chamber:                       # a real controller
+        print(chamber.read_value(61))                  # loop 1 process value
+
+    with EZT(&quot;socket://127.0.0.1:5020&quot;) as chamber:    # the desktop simulator
+        chamber.write_value(60, 40.0)                  # loop 1 set point
+&quot;&quot;&quot;
+import struct
+import time
+
+import serial
+
+
+class EZTError(Exception):
+    &quot;&quot;&quot;The controller refused a request or did not answer correctly.&quot;&quot;&quot;
+
+
+EXCEPTIONS = {1: &quot;illegal command&quot;, 2: &quot;illegal data address&quot;, 3: &quot;illegal data value&quot;}
+
+
+def crc16(data):
+    &quot;&quot;&quot;Modbus CRC-16 as two bytes, low byte first.&quot;&quot;&quot;
+    crc = 0xFFFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            crc = (crc &gt;&gt; 1) ^ 0xA001 if crc &amp; 1 else crc &gt;&gt; 1
+    return struct.pack(&quot;&lt;H&quot;, crc)
+
+
+class EZT:
+    def __init__(self, port, address=1, parity=&quot;E&quot;, timeout=1.0, retries=2):
+        # The controller is fixed at 9600 baud, 8 data bits, 1 stop bit.
+        # Parity must match the controller&#x27;s Comms screen: &quot;E&quot;, &quot;O&quot; or &quot;N&quot;.
+        if port.startswith((&quot;/dev/pts/&quot;, &quot;/dev/ttys&quot;)):
+            parity = &quot;N&quot;  # the simulator&#x27;s virtual ports have no parity setting
+        self.address = address
+        self.retries = retries
+        self.port = serial.serial_for_url(
+            port, baudrate=9600, bytesize=8, parity=parity, stopbits=1, timeout=timeout
+        )
+        self._last = 0.0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.port.close()
+
+    # ---- raw registers
+
+    def read(self, register, count=1):
+        &quot;&quot;&quot;Read 1 to 60 registers. Returns a list of numbers from 0 to 65535.&quot;&quot;&quot;
+        reply = self._ask(struct.pack(&quot;&gt;BBHH&quot;, self.address, 3, register, count))
+        if len(reply) != 3 + 2 * count:
+            raise EZTError(&quot;the reply has the wrong number of registers&quot;)
+        return list(struct.unpack(&quot;&gt;%dH&quot; % count, reply[3:]))
+
+    def write(self, register, raw):
+        &quot;&quot;&quot;Write one control register.&quot;&quot;&quot;
+        request = struct.pack(&quot;&gt;BBHH&quot;, self.address, 6, register, raw &amp; 0xFFFF)
+        if self._ask(request) != request:
+            raise EZTError(&quot;the controller did not confirm the write&quot;)
+
+    # ---- temperatures and other values with one decimal place
+
+    def read_value(self, register):
+        raw = self.read(register)[0]
+        return (raw - 65536 if raw &gt; 32767 else raw) / 10
+
+    def write_value(self, register, value):
+        self.write(register, round(value * 10))
+
+    def set_bit(self, register, bit, on):
+        &quot;&quot;&quot;Change one bit and leave the others alone, for example an event.&quot;&quot;&quot;
+        current = self.read(register)[0]
+        self.write(register, current | 1 &lt;&lt; bit if on else current &amp; ~(1 &lt;&lt; bit))
+
+    # ---- programs
+
+    def download_program(self, records):
+        &quot;&quot;&quot;Send a program: one header and up to 99 steps, 15 numbers each.&quot;&quot;&quot;
+        self._wait_until_online()
+        for index, record in enumerate(records):
+            if len(record) != 15:
+                raise ValueError(&quot;record %d does not have 15 values&quot; % index)
+            start = 200 + 15 * index
+            request = struct.pack(&quot;&gt;BBHHB&quot;, self.address, 0x10, start, 15, 30)
+            request += struct.pack(&quot;&gt;15H&quot;, *(v &amp; 0xFFFF for v in record))
+            # Never resend a step. If one fails, wait 20 seconds and start over.
+            reply = self._ask(request, retries=0)
+            if reply != request[:6]:
+                raise EZTError(&quot;the controller did not confirm step %d&quot; % index)
+            time.sleep(1.1)  # the controller needs at least 1 second between steps
+        self._wait_until_online()
+
+    def _wait_until_online(self, limit=60):
+        end = time.monotonic() + limit
+        while self.read(180)[0] != 0:
+            if time.monotonic() &gt; end:
+                raise EZTError(&quot;the controller stayed offline&quot;)
+            time.sleep(1)
+
+    # ---- messages
+
+    def _ask(self, body, retries=None):
+        attempts = 1 + (self.retries if retries is None else retries)
+        for attempt in range(attempts):
+            try:
+                return self._exchange(body)
+            except TimeoutError as error:
+                if attempt == attempts - 1:
+                    raise EZTError(str(error)) from None
+                time.sleep(0.5)
+
+    def _exchange(self, body):
+        # Leave a gap between messages so the controller can tell them apart.
+        time.sleep(max(0.0, self._last + 0.05 - time.monotonic()))
+        self.port.reset_input_buffer()
+        self.port.write(body + crc16(body))
+        try:
+            head = self._take(3)
+            if head[1] &amp; 0x80:
+                size = 5
+            elif head[1] == 3:
+                size = 5 + head[2]
+            else:
+                size = 8
+            reply = head + self._take(size - 3)
+        finally:
+            self._last = time.monotonic()
+        if crc16(reply[:-2]) != reply[-2:]:
+            raise TimeoutError(&quot;the reply was damaged (wrong CRC)&quot;)
+        if reply[0] != body[0] or reply[1] &amp; 0x7F != body[1]:
+            raise TimeoutError(&quot;the reply was for a different request&quot;)
+        if reply[1] &amp; 0x80:
+            raise EZTError(&quot;refused: &quot; + EXCEPTIONS.get(reply[2], &quot;code %d&quot; % reply[2]))
+        return reply[:-2]
+
+    def _take(self, count):
+        data = self.port.read(count)
+        if len(data) &lt; count:
+            raise TimeoutError(&quot;no reply; check the port, address, parity and cable&quot;)
+        return data</code></pre>
+</details>
+
+<h2 id="csharp">C#</h2>
+<p>With the .NET SDK installed, run <code>dotnet run -- COM3</code> in the <a href="https://github.com/jschndlr/ezt-comms/tree/main/examples/csharp">examples/csharp</a> folder.</p>
+<pre><code>// dotnet run -- COM3
+// dotnet run                 (uses the desktop simulator)
+var port = args.Length &gt; 0 ? args[0] : &quot;tcp:127.0.0.1:5020&quot;;
+
+using var chamber = new Ezt(port);
+Console.WriteLine($&quot;Set point:     {chamber.ReadValue(60):F1}&quot;);
+Console.WriteLine($&quot;Process value: {chamber.ReadValue(61):F1}&quot;);
+
+// To change the set point, uncomment the next line.
+// chamber.WriteValue(60, 40.0);</code></pre>
+<details><summary>Ezt.cs, the class it uses</summary>
+<pre><code>using System.IO.Ports;
+using System.Net.Sockets;
+
+/// &lt;summary&gt;The controller refused a request or did not answer correctly.&lt;/summary&gt;
+public class EztException : Exception
+{
+    public EztException(string message) : base(message) { }
+}
+
+/// &lt;summary&gt;Talks to an EZT-570S or EZT-580S controller over Modbus RTU.&lt;/summary&gt;
+public sealed class Ezt : IDisposable
+{
+    private readonly byte _address;
+    private readonly Stream _stream;
+    private readonly IDisposable _owner;
+    private readonly Action _clearInput;
+
+    /// &lt;param name=&quot;port&quot;&gt;&quot;COM3&quot; for a controller, or &quot;tcp:127.0.0.1:5020&quot; for the desktop simulator.&lt;/param&gt;
+    /// &lt;param name=&quot;parity&quot;&gt;Must match the controller&#x27;s Comms screen. Even is the default.&lt;/param&gt;
+    public Ezt(string port, byte address = 1, Parity parity = Parity.Even)
+    {
+        _address = address;
+        if (port.StartsWith(&quot;tcp:&quot;))
+        {
+            var parts = port.Split(&#x27;:&#x27;);
+            var client = new TcpClient(parts[1], int.Parse(parts[2])) { ReceiveTimeout = 1000 };
+            _owner = client;
+            _stream = client.GetStream();
+            _clearInput = () =&gt; { while (client.Available &gt; 0) _stream.ReadByte(); };
+        }
+        else
+        {
+            // The controller is fixed at 9600 baud, 8 data bits, 1 stop bit.
+            var serial = new SerialPort(port, 9600, parity, 8, StopBits.One) { ReadTimeout = 1000, WriteTimeout = 1000 };
+            serial.Open();
+            _owner = serial;
+            _stream = serial.BaseStream;
+            _stream.ReadTimeout = 1000;
+            _clearInput = serial.DiscardInBuffer;
+        }
+    }
+
+    public void Dispose() =&gt; _owner.Dispose();
+
+    /// &lt;summary&gt;Read 1 to 60 registers.&lt;/summary&gt;
+    public ushort[] Read(int register, int count = 1)
+    {
+        var reply = Exchange(new byte[] { _address, 3, High(register), Low(register), High(count), Low(count) });
+        if (reply[2] != count * 2) throw new EztException(&quot;The reply has the wrong number of registers.&quot;);
+        var values = new ushort[count];
+        for (var i = 0; i &lt; count; i++) values[i] = (ushort)(reply[3 + 2 * i] &lt;&lt; 8 | reply[4 + 2 * i]);
+        return values;
+    }
+
+    /// &lt;summary&gt;Write one control register.&lt;/summary&gt;
+    public void Write(int register, int raw) =&gt;
+        Exchange(new byte[] { _address, 6, High(register), Low(register), High(raw), Low(raw) });
+
+    /// &lt;summary&gt;Read a register with one decimal place, such as a temperature.&lt;/summary&gt;
+    public double ReadValue(int register) =&gt; (short)Read(register)[0] / 10.0;
+
+    /// &lt;summary&gt;Write a register with one decimal place, such as a set point.&lt;/summary&gt;
+    public void WriteValue(int register, double value) =&gt; Write(register, (int)Math.Round(value * 10));
+
+    private byte[] Exchange(byte[] body)
+    {
+        Thread.Sleep(50); // gap between messages
+        _clearInput();
+        _stream.Write(AddCrc(body));
+        var head = Take(3);
+        var size = (head[1] &amp; 0x80) != 0 ? 5 : head[1] == 3 ? 5 + head[2] : 8;
+        var reply = head.Concat(Take(size - 3)).ToArray();
+        if (!AddCrc(reply[..^2]).SequenceEqual(reply)) throw new EztException(&quot;The reply was damaged (wrong CRC).&quot;);
+        if (reply[0] != _address || (reply[1] &amp; 0x7F) != body[1]) throw new EztException(&quot;The reply was for a different request.&quot;);
+        if ((reply[1] &amp; 0x80) != 0)
+            throw new EztException(reply[2] switch
+            {
+                1 =&gt; &quot;Refused: illegal command.&quot;,
+                2 =&gt; &quot;Refused: illegal data address.&quot;,
+                3 =&gt; &quot;Refused: illegal data value.&quot;,
+                _ =&gt; $&quot;Refused: code {reply[2]}.&quot;
+            });
+        return reply;
+    }
+
+    private byte[] Take(int count)
+    {
+        var data = new byte[count];
+        try
+        {
+            for (var got = 0; got &lt; count;)
+            {
+                var n = _stream.Read(data, got, count - got);
+                if (n == 0) throw new EztException(&quot;The connection closed.&quot;);
+                got += n;
+            }
+        }
+        catch (Exception e) when (e is TimeoutException or IOException)
+        {
+            throw new EztException(&quot;No reply. Check the port, address, parity and cable.&quot;);
+        }
+        return data;
+    }
+
+    public static byte[] AddCrc(byte[] data)
+    {
+        ushort crc = 0xFFFF;
+        foreach (var b in data)
+        {
+            crc ^= b;
+            for (var bit = 0; bit &lt; 8; bit++) crc = (crc &amp; 1) != 0 ? (ushort)(crc &gt;&gt; 1 ^ 0xA001) : (ushort)(crc &gt;&gt; 1);
+        }
+        return data.Append((byte)crc).Append((byte)(crc &gt;&gt; 8)).ToArray(); // low byte first
+    }
+
+    private static byte High(int v) =&gt; (byte)(v &gt;&gt; 8);
+    private static byte Low(int v) =&gt; (byte)v;
+}</code></pre>
+</details>
+
+<h2 id="c">C</h2>
+<p>The CRC calculation, for microcontrollers and other C programs. It checks itself against a message from the CSZ manual.</p>
+<pre><code>/* Modbus CRC-16, plus a check against a message from the CSZ manual.
+ *
+ *     gcc crc16.c -o crc16 &amp;&amp; ./crc16
+ */
+#include &lt;stddef.h&gt;
+#include &lt;stdint.h&gt;
+#include &lt;stdio.h&gt;
+
+uint16_t crc16(const uint8_t *data, size_t length)
+{
+    uint16_t crc = 0xFFFF;
+    for (size_t i = 0; i &lt; length; i++) {
+        crc ^= data[i];
+        for (int bit = 0; bit &lt; 8; bit++)
+            crc = (crc &amp; 1) ? (uint16_t)((crc &gt;&gt; 1) ^ 0xA001) : (uint16_t)(crc &gt;&gt; 1);
+    }
+    return crc;
+}
+
+int main(void)
+{
+    /* Read register 61 (loop 1 process value) from controller 1. */
+    uint8_t message[8] = {0x01, 0x03, 0x00, 0x3D, 0x00, 0x01};
+    uint16_t crc = crc16(message, 6);
+
+    message[6] = crc &amp; 0xFF; /* low byte goes first */
+    message[7] = crc &gt;&gt; 8;
+
+    for (int i = 0; i &lt; 8; i++)
+        printf(&quot;%02X &quot;, message[i]);
+    printf(&quot;\nExpected: 01 03 00 3D 00 01 15 C6\n&quot;);
+    return message[6] == 0x15 &amp;&amp; message[7] == 0xC6 ? 0 : 1;
+}</code></pre>
+
+<h2 id="labview">LabVIEW</h2>
+<p>CSZ offers <a href="https://www.cszindustrial.com/portals/1/downloads/EZT560_Serial_Communications.zip">serial communication VIs</a> for the EZT-560 and EZT-570, saved in LabVIEW 6.1. A newer LabVIEW version may need to convert them first. They are also listed on the <a href="https://www.cszindustrial.com/Resources/Software-Manuals.aspx">CSZ manuals page</a>.</p>
+
+<h2 id="library">Using a Modbus library</h2>
+<p>Most Modbus RTU libraries and PLC blocks work. Set them up like this:</p>
+<ul>
+<li>Use function 03 ("read holding registers") to read, with at most 60 registers at a time.</li>
+<li>Use function 06 ("write single register") for control registers 0 to 179. The controller acknowledges function 10 hex ("write multiple registers") for these but does nothing. Many libraries choose it by default.</li>
+<li>Use function 10 hex only to <a href="programs.html">send a program</a>.</li>
+<li>If readings look shifted by one register, your library counts from 1. Add 1 to the addresses on this site.</li>
+</ul>
+</main>
+<script src="assets/ezt-registers.js"></script>
+<script src="assets/ezt-core.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

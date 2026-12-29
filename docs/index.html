@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EZT-570S and EZT-580S communications</title>
+<meta name="description" content="Tools, a simulator, examples and instructions for communicating with CSZ EZT-570S and EZT-580S controllers over Modbus RTU.">
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<noscript><p class="wrap">This site needs JavaScript for its menu, simulator and tools.</p></noscript>
+<main id="main" class="wrap">
+<div class="hero">
+<div>
+<h1>Connect your software to an <span class="nb">EZT-570S</span> or <span class="nb">EZT-580S</span></h1>
+<p class="lead">Read temperatures, change set points and run programs from your own computer. You can build and test everything here before you have a chamber.</p>
+<p><a class="button primary" href="simulator.html">Try the simulator</a> <a class="button" href="connect.html">Connect a controller</a></p>
+</div>
+<section class="panel" aria-label="Live example">
+<h2>What a message looks like</h2>
+<p>These buttons talk to a simulated controller running in this page.</p>
+<div class="row"><button type="button" data-read="61">Read temperature</button><button type="button" data-read="60">Read set point</button><button type="button" data-write="40">Set to 40.0</button></div>
+<div id="demo" aria-live="polite"></div>
+</section>
+</div>
+
+<h2>What do you want to do?</h2>
+<ul class="paths">
+<li><a href="connect.html">Connect to a controller</a><span>Cables, settings and a first test, step by step.</span></li>
+<li><a href="simulator.html">Test without a controller</a><span>A simulated EZT your own software can talk to, in the browser or as a download.</span></li>
+<li><a href="tools.html">Check a connection</a><span>Read and write registers from your browser, and decode Modbus messages.</span></li>
+<li><a href="registers.html">Look up a register</a><span>Search all the addresses, units and bit meanings.</span></li>
+<li><a href="programs.html">Send a ramp/soak program</a><span>The order, timing and layout the controller expects.</span></li>
+<li><a href="examples.html">Copy working code</a><span>Python, C# and C, plus notes for LabVIEW and Modbus libraries.</span></li>
+</ul>
+
+<div class="two">
+<section>
+<h2>Communication settings</h2>
+<div class="scroll"><table><tbody>
+<tr><th>Protocol</th><td>Modbus RTU</td></tr>
+<tr><th>Baud rate</th><td>9600 (fixed)</td></tr>
+<tr><th>Data bits, stop bits</th><td>8 data bits, 1 stop bit (fixed)</td></tr>
+<tr><th>Parity</th><td>Even by default. Odd and none can be selected.</td></tr>
+<tr><th>Controller address</th><td>1 by default</td></tr>
+<tr><th>Connection</th><td>RS-232 with a null-modem cable, or RS-485. Only one can be active at a time.</td></tr>
+</tbody></table></div>
+</section>
+<section>
+<h2>Most used registers</h2>
+<div class="scroll"><table><thead><tr><th>Register</th><th>What it is</th></tr></thead><tbody>
+<tr><td class="num">61</td><td>Loop 1 process value, normally temperature</td></tr>
+<tr><td class="num">60</td><td>Loop 1 set point</td></tr>
+<tr><td class="num">73</td><td>Loop 2 process value, normally humidity</td></tr>
+<tr><td class="num">72</td><td>Loop 2 set point</td></tr>
+<tr><td class="num">22</td><td>Chamber events. Bit 0 turns the chamber on.</td></tr>
+<tr><td class="num">24</td><td>Run, hold or stop a program</td></tr>
+<tr><td class="num">56, 57, 58</td><td>Alarms</td></tr>
+</tbody></table></div>
+<p>Temperatures are sent as whole numbers with one decimal place implied: 236 means 23.6. <a href="registers.html">See all registers</a>.</p>
+</section>
+</div>
+</main>
+<script src="assets/ezt-registers.js"></script>
+<script src="assets/ezt-core.js"></script>
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  var dev = new EZT.Device(), box = document.getElementById('demo'), S = EZTSite, then = Date.now();
+  dev.speed = 20;
+  setInterval(function () { var n = Date.now(); dev.tick(Math.min(5, (n - then) / 1000)); then = n; }, 200);
+  function send(req) {
+    var resp = dev.handle(req).response, d = EZT.describe(resp, { kind: 'response', request: req });
+    box.replaceChildren(
+      S.el('p', { class: 'dir', text: 'Your software sends' }), S.frame(req),
+      S.el('p', { class: 'dir', text: 'The controller answers' }), S.frame(resp, { kind: 'response', request: req }),
+      S.el('p', { text: req[1] === 3 ? 'Result: ' + d.values[0].text + ' degrees' : 'The set point is now 40.0. Read the temperature again to watch it climb (20 times faster than real time).' }));
+  }
+  document.querySelectorAll('[data-read]').forEach(function (b) { b.onclick = function () { send(EZT.readRequest(1, +b.dataset.read, 1)); }; });
+  document.querySelector('[data-write]').onclick = function () { send(EZT.writeRequest(1, 60, 400)); };
+  send(EZT.readRequest(1, 61, 1));
+})();
+</script>
+</body>
+</html>

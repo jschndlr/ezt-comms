@@ -1,0 +1,32 @@
+name: Test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-go@v5
+        with: { go-version-file: simulator/go.mod, cache-dependency-path: simulator/go.sum }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: node --test tests/core.test.js
+      - name: Build the simulator
+        working-directory: simulator
+        run: go generate && go vet ./... && go build -o ezt-simulator.exe .
+      - run: pip install pyserial
+      - name: Run the examples against the simulator
+        env: { CSHARP: "1" }
+        run: python tests/test_simulator.py simulator/ezt-simulator.exe ${{ matrix.os != 'windows-latest' && '-pty' || '' }}

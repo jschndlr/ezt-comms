@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Get connected: EZT-570S and EZT-580S</title>
+<meta name="description" content="Cables, settings and a first test for connecting a computer to an EZT-570S or EZT-580S.">
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<noscript><p class="wrap">This site needs JavaScript for its menu, simulator and tools.</p></noscript>
+<main id="main" class="wrap">
+<h1>Get connected</h1>
+<p class="lead">You need a cable, matching settings on both ends, and one test message.</p>
+
+<h2>1. Choose RS-232 or RS-485</h2>
+<div class="scroll"><table>
+<thead><tr><th></th><th>RS-232</th><th>RS-485</th></tr></thead>
+<tbody>
+<tr><th>Use it for</th><td>One controller close to the computer</td><td>Several controllers, or a long cable</td></tr>
+<tr><th>Controllers</th><td>1</td><td>Up to 31</td></tr>
+<tr><th>Cable length</th><td>About 50 feet</td><td>About 4,000 feet</td></tr>
+<tr><th>Cable</th><td>Null-modem cable (transmit, receive, common)</td><td>Shielded twisted pair, 24 AWG</td></tr>
+<tr><th>Adapter</th><td>USB to RS-232, if the computer has no serial port</td><td>USB to RS-485, or an RS-232 to RS-485 converter. It must be half duplex with automatic send control.</td></tr>
+</tbody></table></div>
+<p>Only one of the two can be active on the controller at a time. If your chamber has the GPIB option, it uses the RS-485 connection.</p>
+
+<h3>RS-485 wiring</h3>
+<ul>
+<li>Connect T+/R+ to T+/R+ and T-/R- to T-/R-. Go by the plus and minus signs: adapter makers do not agree on which wire is "A" and which is "B". If nothing answers, swap the two wires.</li>
+<li>Put a 120 ohm resistor across the pair at the computer and at the last controller only.</li>
+<li>Ground the cable shield at one end only.</li>
+<li>Give every controller its own address.</li>
+</ul>
+
+<h2>2. Set up the controller</h2>
+<p>Open the device settings menu on the touch screen and choose <strong>Comms</strong>. Check the address and parity. The other settings are fixed.</p>
+<div class="scroll"><table><tbody>
+<tr><th>Protocol</th><td>Modbus RTU</td></tr>
+<tr><th>Baud rate</th><td>9600 (fixed)</td></tr>
+<tr><th>Data bits, stop bits</th><td>8 data bits, 1 stop bit (fixed)</td></tr>
+<tr><th>Parity</th><td>Even by default. Odd and none can be selected.</td></tr>
+<tr><th>Controller address</th><td>1 by default</td></tr>
+<tr><th>Connection</th><td>RS-232 with a null-modem cable, or RS-485. Only one can be active at a time.</td></tr>
+</tbody></table></div>
+
+<h2>3. Find the port on your computer</h2>
+<ul>
+<li><strong>Windows:</strong> open Device Manager and look under "Ports (COM &amp; LPT)". Note the COM number. A USB adapter can get a new number if you move it to a different USB socket.</li>
+<li><strong>Mac:</strong> USB adapters appear as <code>/dev/tty.usbserial-…</code>.</li>
+<li><strong>Linux:</strong> USB adapters appear as <code>/dev/ttyUSB0</code>. Your user may need to be in the <code>dialout</code> group.</li>
+</ul>
+
+<h2>4. Send a test message</h2>
+<ol>
+<li>Close any other program that uses the port, such as EZ-View.</li>
+<li>Open the <a href="tools.html">serial tools</a> in Chrome or Edge on a computer.</li>
+<li>Choose <strong>Real controller</strong>, pick the parity, and connect to your COM port.</li>
+<li>Read register 61. It should match the temperature on the touch screen.</li>
+</ol>
+
+<h2>If nothing answers</h2>
+<p>The controller stays silent when a message has the wrong address, parity, format or CRC. It does not send an error. Check these in order:</p>
+<ol>
+<li>The address and parity in your software match the Comms screen.</li>
+<li>The right connection, RS-232 or RS-485, is turned on in the Comms screen.</li>
+<li>You picked the right COM port and nothing else has it open.</li>
+<li>For RS-232, the cable is a null-modem cable. A straight-through cable will not work without a null-modem adapter.</li>
+<li>For RS-485, the plus and minus wires are not swapped and the converter is half duplex.</li>
+<li>Your software uses Modbus <em>RTU</em>. The controller does not support Modbus ASCII.</li>
+</ol>
+
+<h2>Rules for reliable communication</h2>
+<ul>
+<li>Send about one message every 500 ms to each controller. Faster polling can cause "Communications read error" alarms on the touch screen.</li>
+<li>Read at most 60 registers in one message. One larger read is better than many small ones.</li>
+<li>Wait for each reply before you send the next message.</li>
+<li>Do not write to registers or bits for options your chamber does not have. CSZ warns that this can cause erratic control or damage equipment.</li>
+</ul>
+</main>
+<script src="assets/ezt-registers.js"></script>
+<script src="assets/ezt-core.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

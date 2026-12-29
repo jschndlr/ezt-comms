@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ramp/soak programs: EZT-570S and EZT-580S</title>
+<meta name="description" content="How to download and run ramp/soak programs on an EZT-570S or EZT-580S over Modbus.">
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<noscript><p class="wrap">This site needs JavaScript for its menu, simulator and tools.</p></noscript>
+<main id="main" class="wrap">
+<h1>Send and run programs</h1>
+<p class="lead">A ramp/soak program is sent as one header and then its steps, in order. Each part is exactly 15 registers.</p>
+
+<h2>Send a program</h2>
+<ol>
+<li>Read register 180. Continue only when it is 0.</li>
+<li>Write the header to registers 200 to 214 with function 10 hex. It holds the program name, the number of steps and the guaranteed soak bands.</li>
+<li>Wait at least 1 second.</li>
+<li>Write step 1 to registers 215 to 229, and wait at least 1 second again.</li>
+<li>Write step 2 to registers 230 to 244, and so on. Send every step the header promised, without skipping any.</li>
+<li>After the last step, read register 180 until it returns to 0. It reads 1 while the controller loads the program. Do not write any registers during this time.</li>
+</ol>
+<div class="note"><p><strong>If a write fails, do not resend that step.</strong> The controller may or may not have received it. Stop, wait 20 seconds so the controller can clear the partial program, then start again from the header.</p></div>
+
+<h2>Run a program</h2>
+<div class="scroll"><table><thead><tr><th>To do this</th><th>Write this</th></tr></thead><tbody>
+<tr><td>Start</td><td>The first step (normally 1) to register 37, then 4 to register 24</td></tr>
+<tr><td>Hold</td><td>2 to register 24</td></tr>
+<tr><td>Resume</td><td>4 to register 24</td></tr>
+<tr><td>Stop</td><td>0 to register 24. Use 1 to stop and turn everything off.</td></tr>
+<tr><td>Go to the next or previous step</td><td>2 (next) or 1 (previous) to register 25</td></tr>
+</tbody></table></div>
+<p>To follow progress, read registers 24 to 53 in one message. Register 38 is the current step, and registers 40 and 41 hold the time left in it.</p>
+
+<h2>Step layout</h2>
+<p>Step <em>n</em> starts at register 215 + 15 × (<em>n</em> − 1). Step 99 ends at register 1699.</p>
+<div class="scroll"><table><thead><tr><th>Position</th><th>Step 1 register</th><th>Contents</th></tr></thead><tbody id="layout"></tbody></table></div>
+<ul>
+<li><strong>Ramp or soak:</strong> there is no separate setting. When a step's set point differs from the previous one, the controller ramps to it over the step time. When it is the same, the step is a soak.</li>
+<li><strong>Repeat steps:</strong> put the step to go back to in "Jump to step" and the number of repeats in "Jump cycles".</li>
+<li><strong>Program name:</strong> 10 characters, two per register, with the first character in the low byte. "Store Test" starts with <code>0x7453</code>. Fill unused characters with spaces.</li>
+<li><strong>Set points</strong> are sent ×10. Times, steps and cycles are not.</li>
+</ul>
+
+<h2>Build the messages</h2>
+<p>Fill in a simple loop 1 program to see the exact bytes for every write. The controller address is 1 and chamber event 1 (chamber on) is set in every step.</p>
+<div class="panel">
+<div class="row"><label class="field">Program name<input id="name" maxlength="10" value="Cycle 1"></label></div>
+<div id="steps"></div>
+<div class="row"><button type="button" id="add">Add step</button></div>
+<p id="err" class="status bad" role="alert"></p>
+<h3>Messages to send</h3>
+<div id="out"></div>
+</div>
+<p>The Python example <a href="examples.html#python">download_program.py</a> does the whole job, including the checks and delays.</p>
+</main>
+<script src="assets/ezt-registers.js"></script>
+<script src="assets/ezt-core.js"></script>
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  var el = EZTSite.el, R = EZT.registers, $ = function (i) { return document.getElementById(i); };
+  R.step.forEach(function (d) { $('layout').append(el('tr', {}, el('td', { class: 'num', text: String(d.off + 1) }), el('td', { class: 'num', text: String(215 + d.off) }), el('td', { text: d.name + (d.scale ? ' (×10)' : '') }))); });
+  var steps = [{ min: 30, sp: 85 }, { min: 60, sp: 85 }, { min: 45, sp: -40 }];
+  function draw() {
+    $('steps').replaceChildren.apply($('steps'), steps.map(function (s, i) {
+      function inp(k, label) { return el('label', { class: 'field' }, label, el('input', { type: 'number', step: k === 'sp' ? '0.1' : '1', value: s[k], oninput: function (e) { s[k] = e.target.value; build(); } })); }
+      return el('div', { class: 'row' }, el('strong', { text: 'Step ' + (i + 1) }), inp('min', 'Minutes'), inp('sp', 'Set point'),
+        steps.length > 1 ? el('button', { type: 'button', class: 'small', 'aria-label': 'Remove step ' + (i + 1), text: 'Remove', onclick: function () { steps.splice(i, 1); draw(); } }) : null);
+    }));
+    $('add').disabled = steps.length >= 99;
+    build();
+  }
+  function build() {
+    $('err').textContent = ''; $('out').replaceChildren();
+    try {
+      if (!/^[ -~]*$/.test($('name').value)) throw new Error('Use plain letters, digits and punctuation in the name.');
+      var recs = [[0, 0, 0, 0].concat(EZT.packName($('name').value), [steps.length, 0, 0, 0, 0, 0])];
+      steps.forEach(function (s, i) {
+        var m = Number(s.min), sp = Number(s.sp);
+        if (s.min === '' || m !== Math.floor(m) || m < 0 || m > 599999) throw new Error('Step ' + (i + 1) + ': enter whole minutes.');
+        if (s.sp === '' || !(sp >= -3276.8 && sp <= 3276.7)) throw new Error('Step ' + (i + 1) + ': enter a set point from -3276.8 to 3276.7.');
+        recs.push([Math.floor(m / 60), (m % 60) << 8, 1, 0, 0, 0, 0, 0, 0, 0, Math.round(sp * 10), 0, 0, 0, 0]);
+      });
+      recs.forEach(function (r, i) {
+        $('out').append(el('p', { class: 'dir', text: i ? 'Step ' + i : 'Header' }), el('pre', { text: EZT.hex(EZT.writeManyRequest(1, 200 + 15 * i, r)) }));
+      });
+    } catch (e) { $('err').textContent = e.message; }
+  }
+  $('name').oninput = build;
+  $('add').onclick = function () { steps.push({ min: 30, sp: 23 }); draw(); };
+  draw();
+})();
+</script>
+</body>
+</html>

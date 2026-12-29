@@ -1,0 +1,7 @@
+__pycache__/
+bin/
+obj/
+/simulator/simulator
+/simulator/ezt-simulator*
+*.exe
+chamber.csv

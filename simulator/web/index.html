@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EZT simulator</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="shared/site.css">
+</head>
+<body>
+<main class="wrap">
+  <h1>EZT-570S / EZT-580S simulator</h1>
+  <p class="lead">This program answers Modbus RTU messages like a controller. Point your software at one of the connections below.</p>
+  <section class="panel">
+    <h2>Connections</h2>
+    <p id="fixed"></p>
+    <div class="row">
+      <label class="field">Serial port<select id="port"></select></label>
+      <label class="field">Parity<select id="parity"><option value="even">Even (default)</option><option value="odd">Odd</option><option value="none">None</option></select></label>
+      <button type="button" id="toggle" class="primary">Open port</button>
+    </div>
+    <p id="port-status" class="status" role="status"></p>
+    <p>To test on one computer, install a virtual COM port pair. Open one port of the pair here and the other in your software. The <a href="https://jschndlr.github.io/ezt-comms/simulator.html">website</a> explains the steps.</p>
+  </section>
+  <section class="panel"><h2>Simulated controller</h2><div id="panel"></div></section>
+</main>
+<script src="shared/ezt-registers.js"></script>
+<script src="shared/ezt-core.js"></script>
+<script src="shared/sim-panel.js"></script>
+<script>
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  async function api(path, body) {
+    const r = await fetch('api/' + path, body && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    if (!r.ok) throw new Error(await r.text());
+    const data = await r.json();
+    if (data.error) throw new Error(data.error);
+    return data;
+  }
+  const backend = { snapshot: (since) => api('state?since=' + since), action: (name, args) => api('action', { name, args }) };
+  let open = '', known = null;
+  async function connection() {
+    const c = await api('connection');
+    open = c.port;
+    $('fixed').textContent = [c.tcp && 'TCP: ' + c.tcp + ' (Modbus RTU messages over TCP).', c.pty && 'Virtual serial port: ' + c.pty + ' (parity: none).'].filter(Boolean).join(' ');
+    const list = c.ports.join();
+    if (known !== list) {
+      known = list;
+      const was = $('port').value;
+      $('port').replaceChildren(...c.ports.map((p) => new Option(p, p)));
+      $('port').value = c.port || (c.ports.includes(was) ? was : c.ports[0] || '');
+    }
+    $('port').disabled = $('parity').disabled = !!open;
+    $('toggle').disabled = !open && !c.ports.length;
+    $('toggle').textContent = open ? 'Close port' : 'Open port';
+    if (open) { $('port-status').textContent = 'Answering on ' + open + '.'; $('port-status').className = 'status ok'; $('parity').value = c.parity; }
+    else if (!c.ports.length) $('port-status').textContent = 'No serial ports found on this computer.';
+  }
+  $('toggle').onclick = async () => {
+    $('port-status').textContent = ''; $('port-status').className = 'status';
+    try { await backend.action(open ? 'closePort' : 'openPort', { port: $('port').value, parity: $('parity').value }); }
+    catch (e) { $('port-status').textContent = e.message; $('port-status').className = 'status bad'; }
+    connection();
+  };
+  connection(); setInterval(() => connection().catch(() => {}), 3000);
+  EZTPanel.mount($('panel'), backend);
+</script>
+</body>
+</html>

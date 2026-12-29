@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FAQ: EZT-570S and EZT-580S communications</title>
+<meta name="description" content="Answers to common questions about communicating with EZT-570S and EZT-580S controllers.">
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<noscript><p class="wrap">This site needs JavaScript for its menu, simulator and tools.</p></noscript>
+<main id="main" class="wrap">
+<h1>Frequently asked questions</h1>
+<h2>Connecting</h2>
+<details><summary>Is the EZT-580S different from the EZT-570S?</summary><p>Not for communication. Both use the same registers, so everything on this site applies to both.</p></details>
+<details><summary>The controller does not answer. What should I check?</summary><p>Start with the address and parity, because the controller ignores messages that do not match. Then check the cable, the port and the Comms screen. The <a href="connect.html">connection page</a> has the full list in order.</p></details>
+<details><summary>What cable do I need?</summary><p>For RS-232, use a null-modem cable. For RS-485, use shielded twisted pair and a half-duplex converter.</p></details>
+<details><summary>Can I use a USB adapter?</summary><p>Yes. Keep it in the same USB socket, because Windows may give it a new COM number in a different one.</p></details>
+<details><summary>Can I use RS-232 and RS-485 at the same time?</summary><p>No. Only one can be active. The GPIB option uses the RS-485 connection, so it counts as RS-485.</p></details>
+<details><summary>Can I use Modbus over Ethernet?</summary><p>The manual describes Modbus RTU over RS-232 and RS-485 only. The controller's Ethernet port is for its web page and VNC remote screen.</p></details>
+<details><summary>Can my software and EZ-View run together?</summary><p>Not on the same serial port. Only one program can have a COM port open, and Modbus RTU allows one master on a line.</p></details>
+<h2>Reading and writing</h2>
+<details><summary>Why is the temperature 10 times too high?</summary><p>The decimal point is implied. Divide by 10: a reading of 236 is 23.6. Multiply by 10 when you write.</p></details>
+<details><summary>Why do I see values like 65136 below zero?</summary><p>Negative numbers use two's complement. If the value is above 32767, subtract 65536, then divide by 10. For example, 65136 is -40.0.</p></details>
+<details><summary>I wrote a set point and got a normal reply, but nothing changed. Why?</summary><p>Most likely your software used function 10 hex (16). The controller acknowledges it for control registers but does not carry it out. Use function 06. Also check whether a program is running, because it sets the set points itself.</p></details>
+<details><summary>How do I turn the chamber on?</summary><p>Set bit 0 of register 22, the chamber event for "Chamber on" on standard temperature and humidity chambers. Read the register first and change only that bit, or you will switch other events off.</p></details>
+<details><summary>How often can I poll?</summary><p>About once every 500 ms per controller. Read a block of registers at once instead of sending many small requests.</p></details>
+<details><summary>What do error replies 1, 2 and 3 mean?</summary><p>1 is a command the controller does not support. 2 is an address that is not allowed. 3 is a value that is not allowed. Paste the reply into the <a href="tools.html#h-dec">message decoder</a> to see which one you have.</p></details>
+<details><summary>Does it matter if the controller is set to °C or °F?</summary><p>Yes. Values use whatever unit the controller is set to, and the message does not say which.</p></details>
+<h2>Programs</h2>
+<details><summary>My program download fails partway. What should I do?</summary><p>Do not resend the failed step. Wait 20 seconds and start again from the header. Leave at least 1 second between writes.</p></details>
+<details><summary>The Visual Basic sample in the manual starts at register 201. Is that right?</summary><p>The register table in the same manual starts the header at 200, and this site follows the table.</p></details>
+<details><summary>Can I read a stored program back?</summary><p>The manual describes registers 200 to 1699 for downloading only. You can read the name, step and progress of the current program in registers 24 to 53.</p></details>
+<h2>Simulator and tools</h2>
+<details><summary>Do I need to install anything?</summary><p>Not for the tools and simulator on this site. To let your own software talk to the simulator, use the <a href="simulator.html">download</a>. On Windows you will also need a virtual COM port pair, unless your software can use TCP.</p></details>
+<details><summary>Windows warns me about the download. Is that expected?</summary><p>Yes. The program is not signed, so Windows does not recognize the publisher. Choose "More info", then "Run anyway". The source code is <a href="https://github.com/jschndlr/ezt-comms/tree/main/simulator">public</a> if your IT department wants to review or build it.</p></details>
+<details id="mac"><summary>How do I open the download on a Mac?</summary><p>Open Terminal in the download folder and run these two commands, then start it with <code>./ezt-simulator-mac</code>.</p><pre><code>chmod +x ezt-simulator-mac
+xattr -d com.apple.quarantine ezt-simulator-mac</code></pre></details>
+<details><summary>Why can't I choose a serial port in my browser?</summary><p>Serial ports work in Chrome and Edge on a computer. Some companies turn the feature off. If so, use the download or the <a href="examples.html">Python examples</a>.</p></details>
+<details><summary>Does this site send my data anywhere?</summary><p>No. The tools and the simulator run inside your browser.</p></details>
+<h2>Still stuck?</h2>
+<p><a href="https://github.com/jschndlr/ezt-comms/issues/new">Post a question on GitHub</a> (this needs a free account). Include the request and reply bytes if you have them. Posts are public, so leave out names and serial numbers.</p>
+</main>
+<script src="assets/ezt-registers.js"></script>
+<script src="assets/ezt-core.js"></script>
+<script src="assets/site.js"></script>
+<script>
+if (location.hash) { var d = document.querySelector(location.hash); if (d) { d.open = true; d.scrollIntoView(); } }
+</script>
+</body>
+</html>

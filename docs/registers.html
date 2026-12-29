@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Register list: EZT-570S and EZT-580S</title>
+<meta name="description" content="Searchable list of EZT-570S and EZT-580S Modbus registers with units, values and bit meanings.">
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<noscript><p class="wrap">This site needs JavaScript for its menu, simulator and tools.</p></noscript>
+<main id="main" class="wrap">
+<h1>Registers</h1>
+<p class="lead">Addresses for the EZT-570S and EZT-580S. Both controllers use the same list.</p>
+<ul>
+<li><strong>Decimals are implied.</strong> A register marked ×10 holds 236 for 23.6. Write 400 to set 40.0.</li>
+<li><strong>Negative numbers</strong> use two's complement. For example, -40.0 is sent as 65136 (<code>0xFE70</code>).</li>
+<li><strong>Addresses start at 0.</strong> If your software asks for a "4xxxx" number, add 400001. Register 60 becomes 400061.</li>
+<li><strong>Each bit in a flag register is a separate switch.</strong> Read the register, change your bit, then write it back.</li>
+</ul>
+<div class="row">
+<label class="field grow">Search by number or name<input type="search" id="q" placeholder="Try 61, humidity or alarm"></label>
+<label class="field">Show<select id="access"><option value="">All registers</option><option value="r">Can be read</option><option value="w">Can be written</option></select></label>
+<button type="button" id="csv">Download as CSV</button>
+</div>
+<p id="count" role="status"></p>
+<div class="scroll"><table id="registers"><thead><tr><th>Register</th><th>Name</th><th>Access</th><th>Values</th></tr></thead><tbody></tbody></table></div>
+</main>
+<script src="assets/ezt-registers.js"></script>
+<script src="assets/ezt-core.js"></script>
+<script src="assets/site.js"></script>
+<script>
+(function () {
+  var R = EZT.registers, el = EZTSite.el, body = document.querySelector('#registers tbody'), rows = [];
+  var program = R.header.map(function (d) { return R.find(200 + d.off); }).concat(R.step.map(function (d) { return R.find(215 + d.off); }));
+  function access(r) { return r.access === 'R' ? 'Read' : r.access === 'W' ? 'Write' : 'Read, write'; }
+  function listOf(map, prefix) {
+    var ks = Object.keys(map), ul = el('ul');
+    ks.forEach(function (k) { ul.append(el('li', { text: prefix + k + ': ' + map[k] })); });
+    return ks.length > 4 ? el('details', {}, el('summary', { text: ks.length + (prefix ? ' bits' : ' values') }), ul) : ul;
+  }
+  function range(r) {
+    if (r.min === undefined) return '';
+    var dp = r.scale === 10 ? 1 : r.scale === 100 ? 2 : 0;
+    return r.min.toFixed(dp) + ' to ' + r.max.toFixed(dp) + (r.unit ? ' ' + r.unit : '') + (r.scale ? ', ×' + r.scale : '');
+  }
+  function valueCell(r) {
+    var td = el('td');
+    if (range(r)) td.append(range(r));
+    if (r.packed) td.append('High byte: ' + r.packed[0] + '. Low byte: ' + r.packed[1] + '.');
+    if (r.ascii) td.append('Two characters, first one in the low byte.');
+    if (r.values) td.append(listOf(r.values, ''));
+    if (r.bits) td.append(listOf(r.bits, 'Bit '));
+    if (r.note && !r.ascii) td.append(el('div', { text: r.note }));
+    return td;
+  }
+  var group = null, head;
+  R.list.concat(program).forEach(function (r) {
+    if (r.group !== group) {
+      group = r.group;
+      head = { tr: el('tr', { class: 'group' }, el('th', { colspan: 4, text: r.addr < 215 ? group : 'Program step 1 (each later step is 15 registers higher)' })), rows: [] };
+      body.append(head.tr); rows.push(head);
+    }
+    var tr = el('tr', { id: 'r' + r.addr }, el('td', { class: 'num' }, String(r.addr)), el('td', { text: r.name }), el('td', { text: access(r) }), valueCell(r));
+    body.append(tr);
+    head.rows.push({ tr: tr, r: r, text: (r.addr + ' ' + r.name + ' ' + group + ' ' + JSON.stringify(r.values || r.bits || '')).toLowerCase() });
+  });
+  var q = document.getElementById('q'), acc = document.getElementById('access');
+  function filter() {
+    var t = q.value.trim().toLowerCase(), n = 0;
+    rows.forEach(function (g) {
+      var any = false;
+      g.rows.forEach(function (x) {
+        var hit = (!t || (/^[0-9]+$/.test(t) ? String(x.r.addr) === t : t.split(/ +/).every(function (w) { return x.text.indexOf(w) >= 0; })))
+          && (!acc.value || (acc.value === 'r' ? x.r.access !== 'W' : x.r.access !== 'R'));
+        x.tr.hidden = !hit; if (hit) { any = true; n++; }
+      });
+      g.tr.hidden = !any;
+    });
+    var step = /^[0-9]+$/.test(t) && !n ? R.find(+t) : null;
+    document.getElementById('count').textContent = step ? 'Register ' + t + ' is "' + step.name + '" in ' + step.group.toLowerCase() + '. The same field for step 1 is register ' + (215 + step.off) + '.' : n ? n + ' registers' : 'No registers match. Try fewer words.';
+  }
+  q.oninput = acc.onchange = filter;
+  document.getElementById('csv').onclick = function () {
+    function c(v) { return '"' + String(v).replace(/"/g, '""') + '"'; }
+    function map(m, p) { return Object.keys(m).map(function (k) { return p + k + '=' + m[k]; }).join('; '); }
+    var out = ['Register,Hex,Name,Group,Access,Scale,Range,Values,Notes'].concat(R.list.concat(program).map(function (r) {
+      return [r.addr, EZT.hexWord(r.addr), c(r.name), c(r.group), r.access, r.scale || 1, c(range(r).replace(/, ×.*/, '')), c(r.values ? map(r.values, '') : r.bits ? map(r.bits, 'bit ') : r.packed ? 'High: ' + r.packed[0] + '; low: ' + r.packed[1] : ''), c(r.note || '')].join(',');
+    }));
+    var a = el('a', { href: URL.createObjectURL(new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/csv' })), download: 'ezt-570s-580s-registers.csv' });
+    a.click();
+  };
+  filter();
+  if (location.hash) { var t = document.querySelector(location.hash); if (t) t.scrollIntoView(); }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Serial tools: EZT-570S and EZT-580S</title>
+<meta name="description" content="Read and write EZT-570S and EZT-580S registers from your browser, and decode Modbus RTU messages.">
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<noscript><p class="wrap">This site needs JavaScript for its menu, simulator and tools.</p></noscript>
+<main id="main" class="wrap">
+<h1>Serial tools</h1>
+<p class="lead">Test a connection from your browser, with nothing to install. Practice on the simulated controller first, then switch to a real one.</p>
+
+<section class="panel" aria-labelledby="h-conn">
+<h2 id="h-conn">Connection</h2>
+<div class="row">
+<label class="check"><input type="radio" name="target" value="sim" checked>Simulated controller</label>
+<label class="check"><input type="radio" name="target" value="real">Real controller</label>
+</div>
+<div id="real" hidden>
+<p id="unsupported" class="note" hidden>This browser cannot use serial ports. Open this page in Chrome or Edge on a Windows, Mac or Linux computer.</p>
+<div class="row">
+<label class="field">Parity<select id="parity"><option value="even">Even (default)</option><option value="odd">Odd</option><option value="none">None</option></select></label>
+<button type="button" class="primary" id="connect">Choose port and connect</button>
+</div>
+<label class="check"><input type="checkbox" id="allow">Allow writes. I understand they change the real chamber.</label>
+</div>
+<div class="row"><label class="field">Controller address<input type="number" id="address" min="1" max="247" value="1"></label></div>
+<p class="status" id="conn-status" role="status">Using the simulated controller.</p>
+</section>
+
+<section class="panel" aria-labelledby="h-rw">
+<h2 id="h-rw">Read and write registers</h2>
+<div class="row">
+<label class="field grow">Register<input id="reg" list="reglist" value="61" autocomplete="off"></label>
+<label class="field">How many<input type="number" id="n" min="1" max="60" value="1"></label>
+<button type="button" class="primary" id="read">Read</button>
+<label class="check"><input type="checkbox" id="repeat">Repeat every second</label>
+</div>
+<datalist id="reglist"></datalist>
+<p id="about"></p>
+<div class="row">
+<label class="field">New value<input id="value" inputmode="text" placeholder="40.0"></label>
+<button type="button" id="write">Write</button>
+</div>
+<p id="rw-status" class="status" role="status"></p>
+<div class="scroll"><table id="results" hidden><thead><tr><th>Register</th><th>Name</th><th>Value</th><th>Raw</th></tr></thead><tbody></tbody></table></div>
+<div id="wire"></div>
+</section>
+
+<section class="panel" aria-labelledby="h-dec">
+<h2 id="h-dec">Decode a message</h2>
+<p>Paste the bytes your software sent or received. Nothing leaves this page.</p>
+<label class="field">Request bytes<input id="d-req" class="mono" value="01 03 00 3C 00 02 04 07" spellcheck="false"></label>
+<div id="d-req-out"></div>
+<label class="field">Reply bytes (optional)<input id="d-res" class="mono" value="01 03 04 01 90 01 48 FA 44" spellcheck="false"></label>
+<div id="d-res-out"></div>
+</section>
+
+<section class="panel" aria-labelledby="h-crc">
+<h2 id="h-crc">Calculate a CRC</h2>
+<label class="field">Message without its CRC<input id="c-in" class="mono" value="01 03 00 3D 00 01" spellcheck="false"></label>
+<p id="c-out" role="status"></p>
+</section>
+</main>
+<script src="assets/ezt-registers.js"></script>
+<script src="assets/ezt-core.js"></script>
+<script src="assets/site.js"></script>
+<script src="assets/webserial.js"></script>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); }, el = EZTSite.el, R = EZT.registers;
+  var sim = new EZT.Device(), then = Date.now(), master = EZTSerial.supported ? new EZTSerial.Master() : null, connected = false, real = false;
+  sim.speed = 10;
+  setInterval(function () { var n = Date.now(); sim.tick(Math.min(5, (n - then) / 1000)); then = n; }, 200);
+
+  function say(id, text, cls) { $(id).textContent = text; $(id).className = 'status ' + (cls || ''); }
+  function address() {
+    var a = Number($('address').value);
+    if (!(a >= 1 && a <= 247) || a !== Math.floor(a)) throw new Error('The controller address must be 1 to 247.');
+    return a;
+  }
+  function register() {
+    var m = $('reg').value.trim().match(/^([0-9]+)/), a = m ? +m[1] : NaN;
+    if (!(a >= 0 && a <= 180)) throw new Error('Enter a register from 0 to 180, or pick one from the list.');
+    return a;
+  }
+  R.list.forEach(function (r) { $('reglist').append(el('option', { value: r.addr + ' - ' + r.name })); });
+
+  // ---- connection
+  function setButtons() {
+    $('connect').textContent = connected ? 'Disconnect' : 'Choose port and connect';
+    $('parity').disabled = connected;
+    $('read').disabled = real && !connected;
+    $('write').disabled = real && !(connected && $('allow').checked);
+  }
+  document.querySelectorAll('[name=target]').forEach(function (r) {
+    r.onchange = async function () {
+      $('repeat').checked = false;
+      real = r.value === 'real';
+      $('real').hidden = !real;
+      $('unsupported').hidden = !!master; $('connect').disabled = !master;
+      if (!real && connected) await disconnect();
+      say('conn-status', real ? 'Not connected.' : 'Using the simulated controller.');
+      setButtons();
+    };
+  });
+  async function disconnect() {
+    $('repeat').checked = false; connected = false; $('allow').checked = false;
+    try { await master.close(); } catch (e) { /* the adapter was unplugged */ }
+    say('conn-status', 'Disconnected.'); setButtons();
+  }
+  $('connect').onclick = async function () {
+    if (connected) return disconnect();
+    try {
+      await master.open($('parity').value, function (why) { connected = false; $('repeat').checked = false; $('allow').checked = false; say('conn-status', 'The port was lost: ' + why, 'bad'); setButtons(); });
+      connected = true;
+      say('conn-status', 'Port open at 9600 baud, 8 data bits, ' + $('parity').value + ' parity, 1 stop bit. Read register 61 to check for an answer.', 'ok');
+    } catch (e) {
+      say('conn-status', e.name === 'NotFoundError' ? 'No port was chosen.' : 'Could not open the port. Close any other program that is using it, then try again. (' + e.message + ')', e.name === 'NotFoundError' ? '' : 'bad');
+    }
+    setButtons();
+  };
+  $('allow').onchange = setButtons;
+
+  // ---- reading and writing
+  async function exchange(req) {
+    var resp = real ? await master.send(req) : sim.handle(req).response;
+    $('wire').replaceChildren(el('p', { class: 'dir', text: 'Sent' }), EZTSite.frame(req));
+    if (!resp) throw new Error('No reply. The simulated controller is at address ' + sim.address + '; a real one also stays silent when the address is wrong.');
+    var d = EZT.describe(resp, { kind: 'response', request: req });
+    $('wire').append(el('p', { class: 'dir', text: 'Received' }), EZTSite.frame(resp, { kind: 'response', request: req }));
+    if (!d.crcOk) throw new Error('The reply arrived damaged. Check the parity setting, the cable and nearby electrical noise.');
+    if (resp[0] !== req[0] || (resp[1] & 0x7F) !== req[1]) throw new Error('The reply does not match the request.');
+    if (resp[1] & 0x80) throw new Error('The controller refused: ' + (EZT.EXCEPTIONS[resp[2]] || 'code ' + resp[2]).toLowerCase() + '.');
+    return d;
+  }
+  async function read() {
+    try {
+      var a = register(), n = Number($('n').value);
+      if (!(n >= 1 && n <= 60) || n !== Math.floor(n)) throw new Error('You can read 1 to 60 registers at a time.');
+      if (a + n > 181) throw new Error('Only registers 0 to 180 can be read. Ask for ' + (181 - a) + ' or fewer.');
+      var d = await exchange(EZT.readRequest(address(), a, n)), tb = $('results').tBodies[0];
+      tb.replaceChildren();
+      d.values.forEach(function (v) {
+        var def = R.find(v.addr);
+        tb.append(el('tr', {}, el('td', { class: 'num', text: String(v.addr) }), el('td', { text: def ? def.name : 'Not listed' }), el('td', { text: v.text }), el('td', { class: 'num mono', text: v.raw + ' (' + EZT.hexWord(v.raw) + ')' })));
+      });
+      $('results').hidden = false;
+      say('rw-status', 'Read at ' + new Date().toLocaleTimeString() + '.', 'ok');
+    } catch (e) { say('rw-status', e.message, 'bad'); }
+  }
+  $('read').onclick = read;
+  $('repeat').onchange = async function () {
+    while ($('repeat').checked) {
+      if (!real || connected) await read();
+      await new Promise(function (ok) { setTimeout(ok, 1000); });
+    }
+  };
+  $('write').onclick = async function () {
+    try {
+      var a = register(), d = R.byAddr[a], text = $('value').value.trim();
+      if (!d || d.access === 'R') throw new Error('Register ' + a + ' cannot be written.');
+      if (a === 0) throw new Error('This page does not write register 0, because clearing it shuts the system down.');
+      if (!text || !isFinite(Number(text))) throw new Error('Enter a number.');
+      var v = Number(text);
+      if (d.min !== undefined && (v < d.min || v > d.max)) throw new Error('Enter a value from ' + d.min + ' to ' + d.max + '.');
+      await exchange(EZT.writeRequest(address(), a, EZT.encode(a, v)));
+      say('rw-status', 'Register ' + a + ' was written: ' + EZT.format(a, EZT.encode(a, v)) + '.', 'ok');
+    } catch (e) { say('rw-status', e.message, 'bad'); }
+  };
+  function about() {
+    var t = '';
+    try {
+      var a = register(), d = R.find(a);
+      if (d) t = d.name + '. ' + (d.access === 'R' ? 'Read only.' : d.access === 'W' ? 'Write only.' : 'Can be read and written.') +
+        (d.values ? ' Values: ' + (d.writable || Object.keys(d.values).slice(0, 8)).map(function (k) { return k + ' = ' + d.values[k]; }).join(', ') + '.' : d.bits ? ' Each bit is a separate flag. Write the sum of the bits you want on.' : d.scale && d.access !== 'R' ? ' Type the value with its decimal, such as 40.0.' : '');
+      else t = 'This register is not in the manual.';
+    } catch (e) { /* still typing */ }
+    $('about').textContent = t;
+  }
+  $('reg').oninput = about; about(); setButtons();
+
+  // ---- decoder and CRC
+  function show(id, bytes, opts) {
+    var d = EZT.describe(bytes, opts);
+    $(id).replaceChildren(el('p', { class: 'dir', text: d.summary + '.' }), EZTSite.frame(bytes, opts));
+    d.problems.forEach(function (p) { $(id).append(el('p', { class: 'status bad', text: p })); });
+  }
+  function decode() {
+    var req = null;
+    try { req = EZT.parseHex($('d-req').value); if (req.length) show('d-req-out', req); else $('d-req-out').replaceChildren(); }
+    catch (e) { req = null; $('d-req-out').replaceChildren(el('p', { class: 'status bad', text: e.message })); }
+    try { var res = EZT.parseHex($('d-res').value); if (res.length) show('d-res-out', res, { kind: 'response', request: req && req.length > 5 ? req : null }); else $('d-res-out').replaceChildren(); }
+    catch (e2) { $('d-res-out').replaceChildren(el('p', { class: 'status bad', text: e2.message })); }
+  }
+  $('d-req').oninput = $('d-res').oninput = decode; decode();
+  $('c-in').oninput = function () {
+    try {
+      var b = EZT.parseHex($('c-in').value);
+      $('c-out').textContent = b.length ? 'Send: ' + EZT.hex(EZT.seal(b)) + ' (the last two bytes are the CRC)' : 'Enter some bytes.';
+    } catch (e) { $('c-out').textContent = e.message; }
+  };
+  $('c-in').oninput();
+})();
+</script>
+</body>
+</html>

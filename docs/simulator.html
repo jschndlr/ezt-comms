@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EZT-570S and EZT-580S simulator</title>
+<meta name="description" content="Write and test communication software without a chamber, using a simulated EZT-570S or EZT-580S.">
+<link rel="icon" href="assets/icon.svg">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<noscript><p class="wrap">This site needs JavaScript for its menu, simulator and tools.</p></noscript>
+<main id="main" class="wrap">
+<h1>Simulator</h1>
+<p class="lead">A simulated controller that answers Modbus RTU messages, so you can write and test your software without a chamber.</p>
+
+<h2>Connect your own software</h2>
+<p>Download the simulator, start it, and leave its window open. A control panel opens in your browser.</p>
+<p><a class="button primary" href="https://github.com/jschndlr/ezt-comms/releases/latest/download/ezt-simulator-windows.exe">Download for Windows</a>
+<a class="button" href="https://github.com/jschndlr/ezt-comms/releases/latest/download/ezt-simulator-mac">Mac</a>
+<a class="button" href="https://github.com/jschndlr/ezt-comms/releases/latest/download/ezt-simulator-linux">Linux</a></p>
+<p>Windows may say it protected your PC, because the program is not signed. Choose <strong>More info</strong>, then <strong>Run anyway</strong>. On a Mac or Linux computer, first run <code>chmod +x</code> on the file. The <a href="faq.html#mac">FAQ</a> has the extra Mac step.</p>
+
+<h3>Choose how your software reaches it</h3>
+<div class="scroll"><table><thead><tr><th>Your setup</th><th>What to do</th></tr></thead><tbody>
+<tr><th>One Windows computer</th><td>Install a virtual COM port driver such as <a href="https://com0com.sourceforge.net/">com0com</a> and create a pair, for example COM10 and COM11. Open COM10 in the simulator's control panel and COM11 in your software.</td></tr>
+<tr><th>One Mac or Linux computer</th><td>Start the simulator with <code>-pty</code>. It creates a virtual serial port and shows its name. Use that name in your software with parity set to none.</td></tr>
+<tr><th>Two computers, or two USB adapters</th><td>Join two RS-232 adapters with a null-modem cable. Open one in the simulator and the other in your software. This also tests your real serial hardware.</td></tr>
+<tr><th>Software that can use TCP</th><td>Connect to <code>127.0.0.1</code> port <code>5020</code> and send the same RTU messages, CRC included. This is a simulator feature for testing. It is not Modbus TCP, and the real controller's Modbus link is serial only.</td></tr>
+</tbody></table></div>
+<p>Use 9600 baud, 8 data bits, even parity and 1 stop bit, just as with the real controller. When your software works here, change the port name and connect the chamber.</p>
+
+<h2>Try it in this page</h2>
+<p>This simulated controller runs in your browser and behaves the same as the download. In Chrome or Edge it can also answer on one of your serial ports.</p>
+<div class="panel">
+<div class="row" id="serve">
+<label class="field">Parity<select id="parity"><option value="even">Even (default)</option><option value="odd">Odd</option><option value="none">None</option></select></label>
+<button type="button" id="open">Answer on a serial port</button>
+</div>
+<p id="serve-status" class="status" role="status"></p>
+<div id="panel"></div>
+</div>
+
+<h2>What it simulates</h2>
+<ul>
+<li>Every register from 0 to 180, with read-only and write-only rules, value checks and set point limits.</li>
+<li>Temperatures and humidity that move toward their set points while the chamber is on. Raise the speed to save time.</li>
+<li>Program download with its 1 second spacing, 15 second timeout and busy flag, then ramps, soaks, jumps, waits, hold and resume.</li>
+<li>Alarms, digital inputs, and faults such as missing replies and wrong CRCs.</li>
+</ul>
+<h3>Where it may differ from a real controller</h3>
+<p>The manual leaves some behavior open. In these cases the simulator makes a choice, so confirm them on real hardware if your software depends on them:</p>
+<ul>
+<li>It refuses addresses that do not exist with exception 2. The manual says a real controller may return a wrong value or not answer.</li>
+<li>It refuses set points outside the loop limits, and values that are not in the manual, with exception 3.</li>
+<li>It numbers alarm and wait inputs 1 to 5 as loops 1 to 5, and inputs 6 to 13 as monitors 1 to 8.</li>
+<li>Output percentages have two implied decimals.</li>
+<li>Autostart dates are accepted but do not start a program.</li>
+<li>How fast it heats and cools is made up. Do not use it to estimate chamber performance.</li>
+</ul>
+</main>
+<script src="assets/ezt-registers.js"></script>
+<script src="assets/ezt-core.js"></script>
+<script src="assets/site.js"></script>
+<script src="assets/webserial.js"></script>
+<script src="assets/sim-panel.js"></script>
+<script>
+(function () {
+  var $ = function (i) { return document.getElementById(i); }, dev = new EZT.Device(), slave = null;
+  EZTPanel.mount($('panel'), EZTPanel.local(dev));
+  function say(t, c) { $('serve-status').textContent = t; $('serve-status').className = 'status ' + (c || ''); }
+  function idle() { slave = null; $('open').textContent = 'Answer on a serial port'; $('parity').disabled = false; }
+  if (!EZTSerial.supported) { $('serve').hidden = true; say('This browser cannot use serial ports. Use Chrome or Edge on a computer, or the download above.'); return; }
+  $('open').onclick = async function () {
+    if (slave) { var s = slave; idle(); await s.close(); say('Port closed.'); return; }
+    var next = new EZTSerial.Slave(dev);
+    try {
+      await next.open($('parity').value, function (why) { idle(); say('The port was lost: ' + why, 'bad'); });
+      slave = next; $('open').textContent = 'Close port'; $('parity').disabled = true;
+      say('Answering on the port you chose. Keep this tab open.', 'ok');
+    } catch (e) {
+      if (e.name === 'NotFoundError') say('No port was chosen.');
+      else say('Could not open the port. Close any other program that is using it, then try again. (' + e.message + ')', 'bad');
+    }
+  };
+})();
+</script>
+</body>
+</html>
